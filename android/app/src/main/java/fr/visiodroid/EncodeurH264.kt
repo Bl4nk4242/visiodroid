@@ -45,7 +45,9 @@ class EncodeurH264(
         const val TYPE = MediaFormat.MIMETYPE_VIDEO_AVC // H.264
         // Bits par pixel et par image : règle le débit selon la qualité.
         // Ex. en 1080p à 30 img/s, « normale » donne environ 7 Mbit/s.
-        val BITS_PAR_PIXEL = floatArrayOf(0.06f, 0.12f, 0.20f)
+        // « Haute » est volontairement généreuse : le Wi-Fi 6 a de la marge
+        // (1080p à 60 img/s : environ 30 Mbit/s).
+        val BITS_PAR_PIXEL = floatArrayOf(0.06f, 0.12f, 0.32f)
     }
 
     @Volatile private var actif = true

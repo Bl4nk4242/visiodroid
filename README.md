@@ -225,9 +225,10 @@ envoyés. Tes choix sont **retenus** pour le prochain lancement.
 > reçu. Il faut un programme PC à jour : un ancien affiche « Données
 > invalides (taille d'image annoncée : 1448297522 octets) ».
 
-> **Qualité** : « Haute » donne une image plus nette mais envoie environ deux
-> fois plus de données que « Basse ». Si l'image saccade en Wi-Fi, baisse la
-> qualité ou la résolution.
+> **Qualité** : « Haute » donne l'image la plus nette, mais envoie beaucoup
+> plus de données : en H.264, environ 5 fois plus que « Basse » (ex. 1080p à
+> 60 img/s : environ 30 Mbit/s, sans souci en Wi-Fi 5 ou 6 près de la box).
+> Si l'image saccade en Wi-Fi, choisis « Normale », ou baisse la résolution.
 
 > **Tenue du téléphone** : choisis **Portrait** dans l'app pour tenir le
 > téléphone à la verticale ; les images deviennent verticales (ex. 720×1280).

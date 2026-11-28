@@ -13,8 +13,8 @@ android {
         applicationId = "fr.visiodroid"
         minSdk = 26          // Android 8.0 minimum
         targetSdk = 37
-        versionCode = 9
-        versionName = "0.9"
+        versionCode = 10
+        versionName = "0.9.1"
     }
 
     buildTypes {

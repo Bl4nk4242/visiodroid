@@ -60,8 +60,9 @@ app : il lit `VSD2` comme une taille de 1 448 297 522 octets et refuse.)
   quand un PC se connecte. Elle est toujours précédée des paramètres de la
   vidéo (SPS et PPS) : un PC peut donc prendre le flux en route. Le premier
   morceau envoyé à un nouveau PC est toujours une image clé.
-- Débit selon la « Qualité » : environ 0,06 / 0,12 / 0,20 bit par pixel et
-  par image (Basse / Normale / Haute). Ex. 720p à 30 img/s en Normale :
+- Débit selon la « Qualité » : environ 0,06 / 0,12 / 0,32 bit par pixel et
+  par image (Basse / Normale / Haute). À 60 img/s, le débit est celui de
+  45 img/s (deux images qui se suivent se ressemblent davantage). Ex. 720p à 30 img/s en Normale :
   environ 3,3 Mbit/s, contre 15 à 20 Mbit/s en JPEG.
 
 ### Détails
