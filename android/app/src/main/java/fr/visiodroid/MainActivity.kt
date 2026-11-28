@@ -2,6 +2,8 @@ package fr.visiodroid
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -11,6 +13,8 @@ import android.util.Range
 import android.util.Size
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.ComponentActivity
@@ -58,6 +62,7 @@ class MainActivity : ComponentActivity() {
             R.id.res_480 to "480", R.id.res_720 to "720", R.id.res_1080 to "1080",
             R.id.fps_15 to "15", R.id.fps_30 to "30", R.id.fps_60 to "60",
             R.id.qualite_basse to "basse", R.id.qualite_normale to "normale", R.id.qualite_haute to "haute",
+            R.id.orientation_paysage to "paysage", R.id.orientation_portrait to "portrait",
         )
         const val FICHIER_REGLAGES = "reglages"
     }
@@ -68,6 +73,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var groupeResolution: RadioGroup
     private lateinit var groupeFps: RadioGroup
     private lateinit var groupeQualite: RadioGroup
+    private lateinit var groupeOrientation: RadioGroup
+    private lateinit var panneau: ScrollView
     private lateinit var boutonDiffusion: Button
     private lateinit var texteEtat: TextView
     private lateinit var texteAdresse: TextView
@@ -108,6 +115,8 @@ class MainActivity : ComponentActivity() {
         groupeResolution = findViewById(R.id.groupe_resolution)
         groupeFps = findViewById(R.id.groupe_fps)
         groupeQualite = findViewById(R.id.groupe_qualite)
+        groupeOrientation = findViewById(R.id.groupe_orientation)
+        panneau = findViewById(R.id.panneau)
         boutonDiffusion = findViewById(R.id.bouton_diffusion)
         texteEtat = findViewById(R.id.texte_etat)
         texteAdresse = findViewById(R.id.texte_adresse)
@@ -122,16 +131,22 @@ class MainActivity : ComponentActivity() {
 
         // Retrouve les réglages du dernier lancement (avant d'écouter les changements).
         chargerReglages()
+        appliquerOrientation()
+        appliquerDisposition()
 
         // Changer un réglage l'enregistre et relance la caméra
         // (sauf la qualité, utilisée seulement au démarrage de la diffusion).
-        for (groupe in listOf(groupeCamera, groupeResolution, groupeFps, groupeQualite)) {
+        for (groupe in listOf(groupeCamera, groupeResolution, groupeFps, groupeQualite, groupeOrientation)) {
             groupe.setOnCheckedChangeListener { _, _ ->
                 if (miseAJourEnCours) return@setOnCheckedChangeListener // changement automatique : ni enregistré ni relancé
                 enregistrerReglages()
-                if (groupe != groupeQualite) {
-                    noteFps = null
-                    lierCamera()
+                when (groupe) {
+                    groupeQualite -> {} // utilisée seulement au démarrage de la diffusion
+                    groupeOrientation -> appliquerOrientation() // la caméra sera relancée une fois l'écran tourné
+                    else -> {
+                        noteFps = null
+                        lierCamera()
+                    }
                 }
             }
         }
@@ -146,6 +161,41 @@ class MainActivity : ComponentActivity() {
 
         val manquantes = permissionsManquantes()
         if (manquantes.isNotEmpty()) demandePermission.launch(manquantes)
+    }
+
+    /** L'écran a tourné (paysage <-> portrait) : on réorganise l'écran et on relance la caméra. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        appliquerDisposition()
+        lierCamera()
+    }
+
+    /** Bloque l'écran en paysage ou en portrait, selon le choix « Tenue du téléphone ». */
+    private fun appliquerOrientation() {
+        requestedOrientation = if (groupeOrientation.checkedRadioButtonId == R.id.orientation_portrait) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+    }
+
+    /**
+     * Range l'écran selon son orientation réelle : en paysage, aperçu à gauche
+     * et réglages à droite ; en portrait, aperçu en haut et réglages en bas.
+     */
+    private fun appliquerDisposition() {
+        val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+        val racine = findViewById<LinearLayout>(R.id.racine)
+        val plein = LinearLayout.LayoutParams.MATCH_PARENT
+        if (portrait) {
+            racine.orientation = LinearLayout.VERTICAL
+            apercu.layoutParams = LinearLayout.LayoutParams(plein, 0, 1.2f)
+            panneau.layoutParams = LinearLayout.LayoutParams(plein, 0, 1f)
+        } else {
+            racine.orientation = LinearLayout.HORIZONTAL
+            apercu.layoutParams = LinearLayout.LayoutParams(0, plein, 1f)
+            panneau.layoutParams = LinearLayout.LayoutParams((280 * resources.displayMetrics.density).toInt(), plein)
+        }
     }
 
     override fun onResume() {
@@ -170,6 +220,7 @@ class MainActivity : ComponentActivity() {
         "resolution" to groupeResolution,
         "fps" to groupeFps,
         "qualite" to groupeQualite,
+        "orientation" to groupeOrientation,
     )
 
     /** Coche les boutons enregistrés lors du dernier lancement. */
@@ -262,6 +313,8 @@ class MainActivity : ComponentActivity() {
             // Si l'envoi est trop lent, on garde seulement l'image la plus récente.
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            // CameraX redresse lui-même les images (paysage ou portrait selon la tenue du téléphone).
+            .setOutputImageRotationEnabled(true)
             .build()
 
         // Plages d'images/seconde possibles avec cette caméra ET cette résolution,
@@ -410,7 +463,7 @@ class MainActivity : ComponentActivity() {
         // et les choix impossibles avec cette caméra sont grisés.
         findViewById<TextView>(R.id.camera_arriere).isEnabled = !enDiffusion
         findViewById<TextView>(R.id.camera_avant).isEnabled = !enDiffusion && aCameraAvant
-        for (groupe in listOf(groupeResolution, groupeQualite)) {
+        for (groupe in listOf(groupeResolution, groupeQualite, groupeOrientation)) {
             for (i in 0 until groupe.childCount) {
                 groupe.getChildAt(i).isEnabled = !enDiffusion
             }

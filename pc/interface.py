@@ -68,6 +68,7 @@ REGLAGES_PAR_DEFAUT = {
     "resolution": "720p",
     "fps": "30",
     "miroir": False,
+    "portrait": False,
     "webcam": True,
     "peripherique": "/dev/video10",
 }
@@ -116,6 +117,7 @@ class Application:
         self.resolution = tk.StringVar(value=r["resolution"])
         self.fps = tk.StringVar(value=str(r["fps"]))
         self.miroir = tk.BooleanVar(value=r["miroir"])
+        self.portrait = tk.BooleanVar(value=r["portrait"])
         self.webcam = tk.BooleanVar(value=r["webcam"])
         self.peripherique = tk.StringVar(value=r["peripherique"])
 
@@ -165,7 +167,10 @@ class Application:
         self.case_webcam.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.case_miroir = ttk.Checkbutton(webcam, text="Effet miroir (gauche/droite)", variable=self.miroir)
         self.case_miroir.grid(row=2, column=0, columnspan=4, sticky="w")
-        ligne = 3
+        self.case_portrait = ttk.Checkbutton(webcam, text="Format portrait (téléphone tenu à la verticale)",
+                                             variable=self.portrait)
+        self.case_portrait.grid(row=3, column=0, columnspan=4, sticky="w")
+        ligne = 4
         self.champ_peripherique = None
         if sys.platform != "win32":
             ttk.Label(webcam, text="Périphérique :").grid(row=ligne, column=0, sticky="w", pady=(6, 0))
@@ -173,7 +178,7 @@ class Application:
             self.champ_peripherique.grid(row=ligne, column=1, columnspan=2, sticky="w", padx=(4, 0), pady=(6, 0))
             ligne += 1
         ttk.Label(webcam, foreground=gris,
-                  text="Choisis la même résolution et les mêmes images/s que dans l'app.") \
+                  text="Choisis la même résolution, les mêmes images/s et la même tenue que dans l'app.") \
             .grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
         # Boutons
@@ -272,6 +277,7 @@ class Application:
             resolution=self.resolution.get(),
             fps=int(self.fps.get()),
             miroir=self.miroir.get(),
+            portrait=self.portrait.get(),
             webcam=self.webcam.get(),
             peripherique=self.peripherique.get().strip() if self.champ_peripherique else "",
         )
@@ -288,6 +294,7 @@ class Application:
             "resolution": self.resolution.get(),
             "fps": self.fps.get(),
             "miroir": self.miroir.get(),
+            "portrait": self.portrait.get(),
             "webcam": self.webcam.get(),
             "peripherique": self.peripherique.get().strip(),
         }
@@ -300,7 +307,8 @@ class Application:
             en_marche = self.thread is not None and self.thread.is_alive()
         normal = "disabled" if en_marche else "normal"
         lecture = "disabled" if en_marche else "readonly"
-        for widget in (self.radio_wifi, self.radio_usb, self.champ_port, self.case_webcam, self.case_miroir):
+        for widget in (self.radio_wifi, self.radio_usb, self.champ_port, self.case_webcam, self.case_miroir,
+                       self.case_portrait):
             widget.configure(state=normal)
         for widget in (self.choix_resolution, self.choix_fps):
             widget.configure(state=lecture)

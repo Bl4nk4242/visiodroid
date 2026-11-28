@@ -3,6 +3,10 @@
 <resources>
     <string name="app_name">Visiodroid</string>
 
+    <string name="titre_orientation">Tenue du téléphone</string>
+    <string name="orientation_paysage">Paysage</string>
+    <string name="orientation_portrait">Portrait</string>
+
     <string name="titre_camera">Caméra</string>
     <string name="camera_arriere">Arrière</string>
     <string name="camera_avant">Avant</string>

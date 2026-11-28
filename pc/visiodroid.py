@@ -67,6 +67,11 @@ def lire_arguments():
         help="retourne l'image gauche/droite (effet miroir)",
     )
     analyseur.add_argument(
+        "--portrait",
+        action="store_true",
+        help="webcam verticale (ex. 720x1280), à utiliser avec « Portrait » dans l'app",
+    )
+    analyseur.add_argument(
         "--apercu",
         action="store_true",
         help="affiche aussi le flux dans une fenêtre",
@@ -92,6 +97,7 @@ def main():
         resolution=arguments.resolution,
         fps=arguments.fps,
         miroir=arguments.miroir,
+        portrait=arguments.portrait,
         webcam=not arguments.sans_webcam,
         peripherique=arguments.peripherique,
     )

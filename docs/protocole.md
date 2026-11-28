@@ -40,8 +40,10 @@ Exemple : une image de 70 000 octets est précédée de `00 01 11 70`.
 
 ### Détails
 
-- Les images sont **déjà redressées** (le haut de l'image est en haut) et en
-  paysage. Elles ne sont **pas mises en miroir**, même avec la caméra avant.
+- Les images sont **déjà redressées** (le haut de l'image est en haut), en
+  **paysage** (ex. 1280×720) ou en **portrait** (ex. 720×1280) selon la
+  « Tenue du téléphone » choisie dans l'app. Elles ne sont **pas mises en
+  miroir**, même avec la caméra avant.
 - La **taille** des images (ex. 1280×720) est celle choisie dans l'app ; elle
   est lisible dans l'en-tête JPEG. Elle peut changer si l'utilisateur arrête,
   change de résolution et redémarre. Le PC doit donc lire la taille de chaque

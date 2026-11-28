@@ -45,12 +45,18 @@ class Reglages:
     resolution: str = "720p"    # taille de la webcam virtuelle
     fps: int = 30               # images/seconde annoncées par la webcam
     miroir: bool = False        # retourner l'image gauche/droite
+    portrait: bool = False      # webcam verticale (9:16), pour un téléphone tenu debout
     webcam: bool = True         # envoyer dans la webcam virtuelle
     peripherique: str = ""      # Linux : ex. /dev/video10 (vide = le premier trouvé)
 
     @property
     def usb(self):
         return not self.ip.strip()
+
+    def taille_webcam(self):
+        """(largeur, hauteur) de la webcam : 1280x720 en paysage, 720x1280 en portrait."""
+        largeur, hauteur = RESOLUTIONS[self.resolution]
+        return (hauteur, largeur) if self.portrait else (largeur, hauteur)
 
 
 class Arret(Exception):
@@ -106,7 +112,7 @@ class Moteur:
         try:
             # La webcam et adb d'abord : s'ils sont introuvables, inutile d'aller plus loin.
             adb = trouver_adb() if r.usb else None
-            largeur, hauteur = RESOLUTIONS[r.resolution]
+            largeur, hauteur = r.taille_webcam()
             if r.webcam:
                 webcam = WebcamVirtuelle(largeur, hauteur, r.fps, r.peripherique or None)
                 sorties.append(webcam)

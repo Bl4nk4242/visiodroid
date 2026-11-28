@@ -185,6 +185,12 @@ envoyés. Tes choix sont **retenus** pour le prochain lancement.
 > fois plus de données que « Basse ». Si l'image saccade en Wi-Fi, baisse la
 > qualité ou la résolution.
 
+> **Tenue du téléphone** : choisis **Portrait** dans l'app pour tenir le
+> téléphone à la verticale ; les images deviennent verticales (ex. 720×1280).
+> Sur le PC, coche alors **Format portrait** dans la fenêtre (ou ajoute
+> `--portrait` en ligne de commande) pour que la webcam soit verticale elle
+> aussi ; sinon l'image est affichée avec de larges bandes noires.
+
 > Les choix grisés ne sont pas possibles avec cette caméra et cette
 > résolution (le 60 img/s n'existe souvent qu'en 720p ou moins). Le débit
 > réel peut être plus bas que demandé si le Wi-Fi est lent ou la pièce
@@ -198,7 +204,7 @@ choisis la webcam **« OBS Virtual Camera »** (Windows) ou **« Visiodroid »**
 ### Avec l'interface graphique (le plus simple)
 
 Une fenêtre regroupe tous les réglages : Wi-Fi ou USB, adresse IP, port,
-résolution, images/s, effet miroir, webcam virtuelle oui/non (et, sous
+résolution, images/s, effet miroir, format portrait, webcam virtuelle oui/non (et, sous
 Linux, le périphérique `/dev/videoN`). Elle affiche l'état de la connexion,
 le débit reçu, un **aperçu** de l'image et un journal des messages. Les
 réglages sont **retenus** pour la fois suivante.
@@ -267,6 +273,7 @@ python visiodroid.py --help
   --resolution RES       taille de la webcam : 480p, 720p (par défaut) ou 1080p
   --fps N                images/seconde annoncées par la webcam (par défaut 30)
   --miroir               retourne l'image gauche/droite
+  --portrait             webcam verticale (ex. 720x1280), avec « Portrait » dans l'app
   --apercu               affiche aussi le flux dans une fenêtre
   --sans-webcam          fenêtre d'aperçu seulement, sans webcam virtuelle (test)
   --peripherique CHEMIN  Linux : webcam v4l2loopback à utiliser, ex. /dev/video10
