@@ -3,15 +3,17 @@
 # Utilisation (sur CachyOS, dans ce dossier) :
 #     makepkg -si
 # makepkg installe les dépendances avec pacman, fabrique le paquet
-# visiodroid-*.pkg.tar.zst puis l'installe. Ensuite, la commande
-# « visiodroid » est disponible partout.
+# visiodroid-*.pkg.tar.zst puis l'installe. Ensuite :
+#   - « Visiodroid » apparaît dans le menu des applications (interface graphique) ;
+#   - les commandes « visiodroid-interface » et « visiodroid » (ligne de
+#     commande) sont disponibles partout.
 #
 # Les fichiers source sont pris directement dans le dossier pc/ du projet
-# (deux niveaux au-dessus de ce fichier) : il suffit donc de copier le
-# dossier pc/ complet sur la machine CachyOS.
+# (deux niveaux au-dessus de ce fichier) : il suffit donc d'avoir le dépôt
+# (git clone / git pull) sur la machine CachyOS.
 
 pkgname=visiodroid
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc="Utilise la caméra d'un smartphone Android comme webcam (programme PC)"
 arch=('x86_64')
@@ -20,11 +22,12 @@ depends=(
     'python'
     'python-numpy'
     'python-opencv'     # décodage JPEG et fenêtre d'aperçu (tire aussi qt6-base)
+    'tk'                # interface graphique (Tkinter)
 )
 makedepends=('python-pip')
 optdepends=(
     'v4l2loopback-dkms: webcam virtuelle (indispensable sauf avec --sans-webcam)'
-    'android-tools: connexion par câble USB (adb, lancé automatiquement sans --ip)'
+    'android-tools: connexion par câble USB (adb, lancé automatiquement)'
 )
 
 package() {
@@ -32,10 +35,9 @@ package() {
     local dossier_lib="$pkgdir/usr/lib/visiodroid"
 
     # Le code Python va dans /usr/lib/visiodroid
-    install -Dm644 "$dossier_pc/visiodroid.py" "$dossier_lib/visiodroid.py"
-    install -Dm644 "$dossier_pc/recepteur.py"  "$dossier_lib/recepteur.py"
-    install -Dm644 "$dossier_pc/sortie.py"     "$dossier_lib/sortie.py"
-    install -Dm644 "$dossier_pc/usb.py"        "$dossier_lib/usb.py"
+    for fichier in visiodroid.py interface.py moteur.py recepteur.py sortie.py usb.py; do
+        install -Dm644 "$dossier_pc/$fichier" "$dossier_lib/$fichier"
+    done
 
     # pyvirtualcam n'existe pas dans les dépôts Arch : on l'embarque dans le
     # paquet (téléchargé depuis PyPI, sans ses dépendances : numpy vient de pacman).
@@ -44,12 +46,17 @@ package() {
     # Précompile le Python (démarrage plus rapide, pas de fichiers créés à l'usage)
     python -m compileall -q -d /usr/lib/visiodroid "$dossier_lib"
 
-    # Petite commande « visiodroid » qui lance le programme
+    # Commandes « visiodroid » (ligne de commande) et « visiodroid-interface » (fenêtre)
     install -dm755 "$pkgdir/usr/bin"
-    cat > "$pkgdir/usr/bin/visiodroid" <<'FIN'
+    for commande in visiodroid:visiodroid.py visiodroid-interface:interface.py; do
+        cat > "$pkgdir/usr/bin/${commande%%:*}" <<FIN
 #!/bin/sh
-PYTHONPATH="/usr/lib/visiodroid/lib${PYTHONPATH:+:$PYTHONPATH}" \
-    exec /usr/bin/python3 /usr/lib/visiodroid/visiodroid.py "$@"
+PYTHONPATH="/usr/lib/visiodroid/lib\${PYTHONPATH:+:\$PYTHONPATH}" \\
+    exec /usr/bin/python3 /usr/lib/visiodroid/${commande##*:} "\$@"
 FIN
-    chmod 755 "$pkgdir/usr/bin/visiodroid"
+        chmod 755 "$pkgdir/usr/bin/${commande%%:*}"
+    done
+
+    # Entrée « Visiodroid » dans le menu des applications
+    install -Dm644 "$startdir/visiodroid.desktop" "$pkgdir/usr/share/applications/visiodroid.desktop"
 }

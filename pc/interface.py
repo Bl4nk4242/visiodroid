@@ -1,0 +1,380 @@
+"""Visiodroid - interface graphique (Windows 11 et Linux).
+
+Une fenêtre pour tout régler à la souris : Wi-Fi ou USB, adresse du
+téléphone, taille de la webcam, effet miroir… avec un aperçu de l'image et
+un journal des messages. Les réglages sont retenus d'une fois sur l'autre.
+
+Lancement :
+    python interface.py          (ou double-clic sur le raccourci « Visiodroid »)
+"""
+
+import base64
+import json
+import os
+import queue
+import sys
+import threading
+import tkinter as tk
+from tkinter import font as tkfont
+from tkinter import messagebox, ttk
+
+try:
+    import cv2
+    from moteur import (ARRETE, ATTENTE, CONNECTE, DEMARRAGE, ERREUR, PORT_PAR_DEFAUT,
+                        RESOLUTIONS, Moteur, Reglages)
+    from sortie import ErreurSortie, adapter_taille, image_attente
+    from usb import ErreurAdb
+except ImportError as erreur_import:
+    tk.Tk().withdraw()
+    messagebox.showerror(
+        "Visiodroid",
+        "Une bibliothèque Python manque :\n"
+        f"{erreur_import}\n\n"
+        "Dans le dossier pc, lance :\n"
+        "python -m pip install -r requirements.txt",
+    )
+    sys.exit(1)
+
+LARGEUR_APERCU, HAUTEUR_APERCU = 384, 216
+CHOIX_FPS = ["15", "24", "30", "60"]
+
+# Texte et couleur affichés pour chaque état du moteur
+ETATS = {
+    ARRETE: ("● Arrêté", "#777777"),
+    DEMARRAGE: ("● Démarrage…", "#777777"),
+    ATTENTE: ("● En attente du téléphone…", "#d08000"),
+    CONNECTE: ("● Connecté", "#1a8f3c"),
+    ERREUR: ("● Erreur", "#c62828"),
+}
+
+
+# ---------------------------------------------------------------------------
+# Réglages enregistrés
+# ---------------------------------------------------------------------------
+
+def chemin_reglages():
+    """Fichier où sont retenus les réglages de l'interface."""
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or os.path.expanduser("~")
+    else:
+        base = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    return os.path.join(base, "Visiodroid", "reglages.json")
+
+
+REGLAGES_PAR_DEFAUT = {
+    "mode": "wifi",           # "wifi" ou "usb"
+    "ip": "",
+    "port": PORT_PAR_DEFAUT,
+    "resolution": "720p",
+    "fps": "30",
+    "miroir": False,
+    "webcam": True,
+    "peripherique": "/dev/video10",
+}
+
+
+def charger_reglages():
+    reglages = dict(REGLAGES_PAR_DEFAUT)
+    try:
+        with open(chemin_reglages(), encoding="utf-8") as fichier:
+            enregistres = json.load(fichier)
+        reglages.update({cle: valeur for cle, valeur in enregistres.items() if cle in reglages})
+    except (OSError, ValueError):
+        pass  # premier lancement, ou fichier abîmé : réglages par défaut
+    return reglages
+
+
+def enregistrer_reglages(reglages):
+    try:
+        os.makedirs(os.path.dirname(chemin_reglages()), exist_ok=True)
+        with open(chemin_reglages(), "w", encoding="utf-8") as fichier:
+            json.dump(reglages, fichier, indent=2, ensure_ascii=False)
+    except OSError:
+        pass  # pas grave : les réglages ne seront simplement pas retenus
+
+
+# ---------------------------------------------------------------------------
+# Fenêtre principale
+# ---------------------------------------------------------------------------
+
+class Application:
+    def __init__(self, racine):
+        self.racine = racine
+        self.moteur = None
+        self.thread = None
+        self.evenements = queue.Queue()  # messages venant du thread du moteur
+        self._photo = None               # garde l'image d'aperçu en vie (exigé par Tkinter)
+
+        racine.title("Visiodroid")
+        racine.resizable(False, False)
+        racine.protocol("WM_DELETE_WINDOW", self.fermer)
+
+        r = charger_reglages()
+        self.mode = tk.StringVar(value=r["mode"])
+        self.ip = tk.StringVar(value=r["ip"])
+        self.port = tk.StringVar(value=str(r["port"]))
+        self.resolution = tk.StringVar(value=r["resolution"])
+        self.fps = tk.StringVar(value=str(r["fps"]))
+        self.miroir = tk.BooleanVar(value=r["miroir"])
+        self.webcam = tk.BooleanVar(value=r["webcam"])
+        self.peripherique = tk.StringVar(value=r["peripherique"])
+
+        self._construire()
+        self._maj_champs()
+        self._afficher_apercu(image_attente(LARGEUR_APERCU, HAUTEUR_APERCU, "Appuie sur Demarrer"))
+        self.racine.after(100, self._actualiser)
+
+    # --- Construction de la fenêtre --------------------------------------
+
+    def _construire(self):
+        cadre = ttk.Frame(self.racine, padding=12)
+        cadre.grid(sticky="nsew")
+        gris = "#666666"
+
+        # Connexion
+        connexion = ttk.LabelFrame(cadre, text="Connexion au téléphone", padding=8)
+        connexion.grid(row=0, column=0, sticky="ew")
+        self.radio_wifi = ttk.Radiobutton(connexion, text="Wi-Fi", variable=self.mode, value="wifi",
+                                          command=self._maj_champs)
+        self.radio_wifi.grid(row=0, column=0, sticky="w")
+        ttk.Label(connexion, text="Adresse IP :").grid(row=0, column=1, padx=(12, 4))
+        self.champ_ip = ttk.Entry(connexion, textvariable=self.ip, width=16)
+        self.champ_ip.grid(row=0, column=2)
+        ttk.Label(connexion, text="Port :").grid(row=0, column=3, padx=(12, 4))
+        self.champ_port = ttk.Entry(connexion, textvariable=self.port, width=6)
+        self.champ_port.grid(row=0, column=4)
+        self.radio_usb = ttk.Radiobutton(connexion, text="Câble USB (adb est lancé automatiquement)",
+                                         variable=self.mode, value="usb", command=self._maj_champs)
+        self.radio_usb.grid(row=1, column=0, columnspan=5, sticky="w", pady=(4, 0))
+        ttk.Label(connexion, foreground=gris,
+                  text="L'adresse IP est affichée dans l'app Visiodroid (ligne « Wi-Fi : … »).") \
+            .grid(row=2, column=0, columnspan=5, sticky="w", pady=(4, 0))
+
+        # Webcam virtuelle
+        webcam = ttk.LabelFrame(cadre, text="Webcam virtuelle", padding=8)
+        webcam.grid(row=1, column=0, sticky="ew", pady=(8, 0))
+        ttk.Label(webcam, text="Résolution :").grid(row=0, column=0, sticky="w")
+        self.choix_resolution = ttk.Combobox(webcam, textvariable=self.resolution, width=7,
+                                             values=list(RESOLUTIONS), state="readonly")
+        self.choix_resolution.grid(row=0, column=1, padx=(4, 16))
+        ttk.Label(webcam, text="Images/s :").grid(row=0, column=2, sticky="w")
+        self.choix_fps = ttk.Combobox(webcam, textvariable=self.fps, width=5,
+                                      values=CHOIX_FPS, state="readonly")
+        self.choix_fps.grid(row=0, column=3, padx=(4, 0))
+        self.case_webcam = ttk.Checkbutton(webcam, text="Envoyer dans la webcam virtuelle", variable=self.webcam)
+        self.case_webcam.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        self.case_miroir = ttk.Checkbutton(webcam, text="Effet miroir (gauche/droite)", variable=self.miroir)
+        self.case_miroir.grid(row=2, column=0, columnspan=4, sticky="w")
+        ligne = 3
+        self.champ_peripherique = None
+        if sys.platform != "win32":
+            ttk.Label(webcam, text="Périphérique :").grid(row=ligne, column=0, sticky="w", pady=(6, 0))
+            self.champ_peripherique = ttk.Entry(webcam, textvariable=self.peripherique, width=14)
+            self.champ_peripherique.grid(row=ligne, column=1, columnspan=2, sticky="w", padx=(4, 0), pady=(6, 0))
+            ligne += 1
+        ttk.Label(webcam, foreground=gris,
+                  text="Choisis la même résolution et les mêmes images/s que dans l'app.") \
+            .grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(6, 0))
+
+        # Boutons
+        boutons = ttk.Frame(cadre)
+        boutons.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        self.bouton_demarrer = ttk.Button(boutons, text="▶  Démarrer", command=self.demarrer)
+        self.bouton_demarrer.grid(row=0, column=0)
+        self.bouton_arreter = ttk.Button(boutons, text="■  Arrêter", command=self.arreter, state="disabled")
+        self.bouton_arreter.grid(row=0, column=1, padx=(8, 0))
+
+        # État
+        etat = ttk.Frame(cadre)
+        etat.grid(row=3, column=0, sticky="ew", pady=(10, 0))
+        texte, couleur = ETATS[ARRETE]
+        police_etat = tkfont.nametofont("TkDefaultFont").copy()
+        police_etat.configure(size=police_etat.cget("size") + 2, weight="bold")
+        self.etiquette_etat = tk.Label(etat, text=texte, fg=couleur, font=police_etat)
+        self.etiquette_etat.grid(row=0, column=0, sticky="w")
+        self.etiquette_debit = ttk.Label(etat, text="")
+        self.etiquette_debit.grid(row=0, column=1, sticky="w", padx=(12, 0))
+
+        # Aperçu
+        self.apercu = tk.Label(cadre, background="black", borderwidth=1, relief="solid")
+        self.apercu.grid(row=4, column=0, pady=(8, 0))
+
+        # Journal des messages
+        journal = ttk.Frame(cadre)
+        journal.grid(row=5, column=0, sticky="ew", pady=(8, 0))
+        self.journal = tk.Text(journal, height=7, width=62, wrap="word", state="disabled",
+                               font="TkDefaultFont")
+        defilement = ttk.Scrollbar(journal, command=self.journal.yview)
+        self.journal.configure(yscrollcommand=defilement.set)
+        self.journal.grid(row=0, column=0, sticky="ew")
+        defilement.grid(row=0, column=1, sticky="ns")
+
+    # --- Actions des boutons ---------------------------------------------
+
+    def demarrer(self):
+        reglages = self._lire_reglages()
+        if reglages is None:
+            return
+        enregistrer_reglages(self._reglages_a_enregistrer())
+
+        self.moteur = Moteur(
+            reglages,
+            sur_message=lambda texte: self.evenements.put(("message", texte)),
+            sur_etat=lambda etat: self.evenements.put(("etat", etat)),
+        )
+        self.thread = threading.Thread(target=self._faire_tourner, args=(self.moteur,), daemon=True)
+        self.thread.start()
+        self._maj_champs(en_marche=True)
+
+    def arreter(self):
+        if self.moteur is not None:
+            self.bouton_arreter.configure(state="disabled")
+            self._journaliser("Arrêt en cours...")
+            self.moteur.arreter()
+
+    def fermer(self):
+        enregistrer_reglages(self._reglages_a_enregistrer())
+        if self.thread is not None and self.thread.is_alive():
+            self.moteur.arreter()
+            self.thread.join(timeout=5)  # laisse le temps de libérer la webcam
+        self.racine.destroy()
+
+    def _faire_tourner(self, moteur):
+        """Exécuté dans un thread séparé, pour que la fenêtre reste réactive."""
+        try:
+            moteur.executer()
+            self.evenements.put(("fin", None))
+        except (ErreurSortie, ErreurAdb) as erreur:
+            self.evenements.put(("fin", str(erreur)))
+        except Exception as erreur:  # imprévu : on l'affiche plutôt que de planter en silence
+            self.evenements.put(("fin", f"Erreur inattendue : {erreur!r}"))
+
+    # --- Lecture et vérification des champs ------------------------------
+
+    def _lire_reglages(self):
+        """Construit les Reglages à partir des champs, ou affiche ce qui ne va pas."""
+        usb = self.mode.get() == "usb"
+        ip = self.ip.get().strip()
+        if not usb and not ip:
+            messagebox.showwarning("Visiodroid", "Indique l'adresse IP affichée dans l'app du téléphone,\n"
+                                                 "ou choisis « Câble USB ».")
+            return None
+        try:
+            port = int(self.port.get())
+            if not 1 <= port <= 65535:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Visiodroid", "Le port doit être un nombre entre 1 et 65535 (4747 par défaut).")
+            return None
+        return Reglages(
+            ip="" if usb else ip,
+            port=port,
+            resolution=self.resolution.get(),
+            fps=int(self.fps.get()),
+            miroir=self.miroir.get(),
+            webcam=self.webcam.get(),
+            peripherique=self.peripherique.get().strip() if self.champ_peripherique else "",
+        )
+
+    def _reglages_a_enregistrer(self):
+        try:
+            port = int(self.port.get())
+        except ValueError:
+            port = PORT_PAR_DEFAUT
+        return {
+            "mode": self.mode.get(),
+            "ip": self.ip.get().strip(),
+            "port": port,
+            "resolution": self.resolution.get(),
+            "fps": self.fps.get(),
+            "miroir": self.miroir.get(),
+            "webcam": self.webcam.get(),
+            "peripherique": self.peripherique.get().strip(),
+        }
+
+    # --- Mise à jour de l'affichage --------------------------------------
+
+    def _maj_champs(self, en_marche=None):
+        """Active/grise les champs selon le mode et selon que la diffusion tourne."""
+        if en_marche is None:
+            en_marche = self.thread is not None and self.thread.is_alive()
+        normal = "disabled" if en_marche else "normal"
+        lecture = "disabled" if en_marche else "readonly"
+        for widget in (self.radio_wifi, self.radio_usb, self.champ_port, self.case_webcam, self.case_miroir):
+            widget.configure(state=normal)
+        for widget in (self.choix_resolution, self.choix_fps):
+            widget.configure(state=lecture)
+        if self.champ_peripherique is not None:
+            self.champ_peripherique.configure(state=normal)
+        self.champ_ip.configure(state="disabled" if en_marche or self.mode.get() == "usb" else "normal")
+        self.bouton_demarrer.configure(state="disabled" if en_marche else "normal")
+        self.bouton_arreter.configure(state="normal" if en_marche else "disabled")
+
+    def _actualiser(self):
+        """Toutes les 100 ms : messages du moteur, état, débit et aperçu."""
+        while True:
+            try:
+                genre, contenu = self.evenements.get_nowait()
+            except queue.Empty:
+                break
+            if genre == "message":
+                self._journaliser(contenu)
+            elif genre == "etat":
+                texte, couleur = ETATS[contenu]
+                self.etiquette_etat.configure(text=texte, fg=couleur)
+                if contenu != CONNECTE:
+                    self.etiquette_debit.configure(text="")
+            elif genre == "fin":
+                self._maj_champs(en_marche=False)
+                self._afficher_apercu(image_attente(LARGEUR_APERCU, HAUTEUR_APERCU, "Arrete"))
+                if contenu:
+                    texte, couleur = ETATS[ERREUR]
+                    self.etiquette_etat.configure(text=texte, fg=couleur)
+                    self._journaliser(f"Erreur : {contenu}")
+                    messagebox.showerror("Visiodroid", contenu)
+                else:
+                    self._journaliser("Arrêté.")
+
+        moteur = self.moteur
+        if moteur is not None and self.thread is not None and self.thread.is_alive():
+            image = moteur.prendre_image_apercu()
+            if image is not None:
+                self._afficher_apercu(image)
+            if moteur.etat == CONNECTE:
+                self.etiquette_debit.configure(text=f"{moteur.compteur.images_par_seconde:.0f} img/s reçues")
+
+        self.racine.after(100, self._actualiser)
+
+    def _afficher_apercu(self, image):
+        """Affiche une image OpenCV (BGR) en petit dans la fenêtre."""
+        petite = adapter_taille(image, LARGEUR_APERCU, HAUTEUR_APERCU)
+        ok, png = cv2.imencode(".png", petite)
+        if ok:
+            self._photo = tk.PhotoImage(data=base64.b64encode(png.tobytes()).decode("ascii"))
+            self.apercu.configure(image=self._photo)
+
+    def _journaliser(self, texte):
+        self.journal.configure(state="normal")
+        self.journal.insert("end", texte.rstrip() + "\n")
+        self.journal.see("end")
+        self.journal.configure(state="disabled")
+
+
+def main():
+    if sys.platform == "win32":
+        # Texte net sur les écrans à haute résolution (sinon Windows agrandit une image floue).
+        try:
+            import ctypes
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except (AttributeError, OSError):
+            pass
+    racine = tk.Tk()
+    style = ttk.Style(racine)
+    if sys.platform != "win32" and "clam" in style.theme_names():
+        style.theme_use("clam")  # thème plus moderne que celui par défaut sous Linux
+    Application(racine)
+    racine.mainloop()
+
+
+if __name__ == "__main__":
+    main()

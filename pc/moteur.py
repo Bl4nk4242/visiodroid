@@ -1,0 +1,198 @@
+"""Cœur de Visiodroid : se connecter au téléphone et envoyer ses images aux sorties.
+
+Utilisé à la fois par la ligne de commande (visiodroid.py) et par
+l'interface graphique (interface.py).
+
+Si la connexion est impossible ou se coupe (app arrêtée, écran éteint, câble
+débranché…), le moteur réessaie tout seul toutes les 2 secondes ; pendant ce
+temps, la webcam affiche « En attente du telephone ».
+"""
+
+import threading
+import time
+from dataclasses import dataclass
+
+import cv2
+
+from recepteur import ErreurConnexion, Recepteur
+from sortie import CompteurImages, WebcamVirtuelle, decoder_jpeg, image_attente
+from usb import relier_port, trouver_adb
+
+PORT_PAR_DEFAUT = 4747
+PAUSE_AVANT_NOUVEL_ESSAI = 2.0  # secondes
+APERCU_MAX_PAR_SECONDE = 10     # images d'aperçu fournies à l'interface
+
+# Tailles de webcam proposées (largeur, hauteur)
+RESOLUTIONS = {
+    "480p": (854, 480),
+    "720p": (1280, 720),
+    "1080p": (1920, 1080),
+}
+
+# États du moteur (affichés par l'interface)
+ARRETE = "arrete"
+DEMARRAGE = "demarrage"
+ATTENTE = "attente"
+CONNECTE = "connecte"
+ERREUR = "erreur"
+
+
+@dataclass
+class Reglages:
+    """Tous les réglages d'une session Visiodroid."""
+    ip: str = ""                # adresse du téléphone ; vide = connexion USB via adb
+    port: int = PORT_PAR_DEFAUT
+    resolution: str = "720p"    # taille de la webcam virtuelle
+    fps: int = 30               # images/seconde annoncées par la webcam
+    miroir: bool = False        # retourner l'image gauche/droite
+    webcam: bool = True         # envoyer dans la webcam virtuelle
+    peripherique: str = ""      # Linux : ex. /dev/video10 (vide = le premier trouvé)
+
+    @property
+    def usb(self):
+        return not self.ip.strip()
+
+
+class Arret(Exception):
+    """Fin demandée (bouton Arrêter, touche Q, fenêtre fermée…)."""
+
+
+class Moteur:
+    def __init__(self, reglages, sur_message=print, sur_etat=None):
+        """
+        reglages    : un objet Reglages.
+        sur_message : fonction appelée avec chaque message à montrer à l'utilisateur.
+        sur_etat    : fonction appelée à chaque changement d'état (ARRETE, ATTENTE…).
+        Attention : ces fonctions sont appelées depuis le thread du moteur.
+        """
+        self.reglages = reglages
+        self._sur_message = sur_message
+        self._sur_etat = sur_etat or (lambda etat: None)
+        self._arret_demande = threading.Event()
+        self._recepteur = None
+        self._verrou = threading.Lock()
+        self._image_apercu = None
+        self._dernier_apercu = 0.0
+        self.compteur = CompteurImages()
+        self.etat = ARRETE
+
+    # --- Commandes (utilisables depuis un autre thread) -------------------
+
+    def arreter(self):
+        """Demande l'arrêt ; executer() se termine dans les secondes qui suivent."""
+        self._arret_demande.set()
+        recepteur = self._recepteur
+        if recepteur is not None:
+            recepteur.fermer()  # interrompt une lecture en cours
+
+    def prendre_image_apercu(self):
+        """Renvoie la dernière image pour l'aperçu (ou None s'il n'y en a pas de nouvelle)."""
+        with self._verrou:
+            image, self._image_apercu = self._image_apercu, None
+        return image
+
+    # --- Boucle principale -----------------------------------------------
+
+    def executer(self, sorties_en_plus=()):
+        """
+        Fait tourner Visiodroid jusqu'à l'arrêt. Bloquant.
+        sorties_en_plus : autres sorties (ex. fenêtre d'aperçu OpenCV).
+        Lève ErreurSortie / ErreurAdb si la webcam ou adb sont introuvables.
+        """
+        r = self.reglages
+        self._arret_demande.clear()
+        self._changer_etat(DEMARRAGE)
+        sorties = []
+        try:
+            # La webcam et adb d'abord : s'ils sont introuvables, inutile d'aller plus loin.
+            adb = trouver_adb() if r.usb else None
+            largeur, hauteur = RESOLUTIONS[r.resolution]
+            if r.webcam:
+                webcam = WebcamVirtuelle(largeur, hauteur, r.fps, r.peripherique or None)
+                sorties.append(webcam)
+                self._message(f"Webcam virtuelle prête : « {webcam.nom} » ({largeur}x{hauteur}, {r.fps} img/s).")
+            sorties.extend(sorties_en_plus)
+
+            attente = image_attente(largeur, hauteur, "En attente du telephone...")
+            ip = "127.0.0.1" if r.usb else r.ip.strip()
+            self._recepteur = Recepteur(ip, r.port)
+            mode = "USB (via adb)" if r.usb else f"Wi-Fi, {ip}:{r.port}"
+            self._message(f"Connexion au téléphone en {mode}...")
+            dernier_probleme = None
+
+            # Se connecter, diffuser, et recommencer après une coupure.
+            while not self._arret_demande.is_set():
+                try:
+                    self._changer_etat(ATTENTE)
+                    self._envoyer(sorties, attente)
+                    if r.usb:
+                        relier_port(adb, r.port)
+                    self._recepteur.connecter()
+                    self._changer_etat(CONNECTE)
+                    self._message("Connecté ! Le flux du téléphone est envoyé.")
+                    dernier_probleme = None
+                    self._diffuser(sorties)
+                except ErreurConnexion as erreur:
+                    self._recepteur.fermer()
+                    if self._arret_demande.is_set():
+                        break
+                    self._changer_etat(ATTENTE)
+                    # N'affiche un problème qu'une fois, pas toutes les 2 secondes.
+                    if str(erreur) != dernier_probleme:
+                        self._message(f"{erreur}\nNouvel essai automatique toutes les {PAUSE_AVANT_NOUVEL_ESSAI:.0f} s...")
+                        dernier_probleme = str(erreur)
+                    self._patienter(sorties, attente)
+        except Arret:
+            pass
+        except Exception:
+            self._changer_etat(ERREUR)
+            raise
+        finally:
+            if self._recepteur is not None:
+                self._recepteur.fermer()
+            for sortie in sorties:
+                sortie.fermer()
+            if self.etat != ERREUR:
+                self._changer_etat(ARRETE)
+
+    # --- Détails ------------------------------------------------------------
+
+    def _diffuser(self, sorties):
+        """Reçoit les images du téléphone et les envoie aux sorties, jusqu'à une coupure."""
+        while not self._arret_demande.is_set():
+            image = decoder_jpeg(self._recepteur.lire_image())
+            if image is None:
+                continue  # image abîmée : on passe à la suivante
+            if self.reglages.miroir:
+                image = cv2.flip(image, 1)  # 1 = retournement gauche/droite
+            self.compteur.compter()
+            self._envoyer(sorties, image)
+        raise Arret()
+
+    def _patienter(self, sorties, attente):
+        """Montre l'image d'attente avant le prochain essai (en restant réactif à l'arrêt)."""
+        fin = time.monotonic() + PAUSE_AVANT_NOUVEL_ESSAI
+        while time.monotonic() < fin and not self._arret_demande.is_set():
+            self._envoyer(sorties, attente)
+            time.sleep(0.1)
+
+    def _envoyer(self, sorties, image):
+        """Envoie une image à toutes les sorties et garde de quoi faire l'aperçu."""
+        for sortie in sorties:
+            if not sortie.envoyer(image):
+                raise Arret()  # l'utilisateur a fermé la fenêtre d'aperçu
+        maintenant = time.monotonic()
+        if maintenant - self._dernier_apercu >= 1 / APERCU_MAX_PAR_SECONDE:
+            self._dernier_apercu = maintenant
+            with self._verrou:
+                self._image_apercu = image
+
+    def _changer_etat(self, etat):
+        if etat != self.etat:
+            self.etat = etat
+            if etat != CONNECTE:
+                self.compteur = CompteurImages()
+            self._sur_etat(etat)
+
+    def _message(self, texte):
+        self._sur_message(texte)

@@ -62,9 +62,17 @@ class Recepteur:
         return self._lire_exactement(taille)
 
     def fermer(self):
-        if self.socket is not None:
-            self.socket.close()
-            self.socket = None
+        """
+        Ferme la connexion. Peut être appelé depuis un autre thread : la
+        lecture en cours est alors interrompue (ErreurConnexion).
+        """
+        sock, self.socket = self.socket, None
+        if sock is not None:
+            try:
+                sock.shutdown(socket.SHUT_RDWR)  # réveille un recv() bloqué (nécessaire sous Linux)
+            except OSError:
+                pass
+            sock.close()
 
     def _lire_exactement(self, nombre):
         """Lit exactement `nombre` octets (le réseau peut les livrer en plusieurs morceaux)."""
@@ -72,8 +80,11 @@ class Recepteur:
         vue = memoryview(donnees)
         recus = 0
         while recus < nombre:
+            sock = self.socket
+            if sock is None:
+                raise ErreurConnexion("Connexion fermée.")
             try:
-                n = self.socket.recv_into(vue[recus:])
+                n = sock.recv_into(vue[recus:])
             except socket.timeout:
                 raise ErreurConnexion(
                     f"Plus d'image reçue depuis {self.delai:.0f} s.\n"

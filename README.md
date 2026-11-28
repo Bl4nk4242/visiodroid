@@ -83,7 +83,7 @@ Dans les applications (Teams, Discord, Zoom…), la webcam s'appelle
 1. Installe Python, adb et le module de webcam virtuelle :
 
    ```bash
-   sudo apt install python3 python3-venv python3-pip adb v4l2loopback-dkms
+   sudo apt install python3 python3-venv python3-pip python3-tk adb v4l2loopback-dkms
    ```
 
 2. Crée la webcam virtuelle (voir [Le module v4l2loopback](#le-module-v4l2loopback)
@@ -195,7 +195,32 @@ Sur le PC, lance le programme **avec la même résolution que dans l'app**
 choisis la webcam **« OBS Virtual Camera »** (Windows) ou **« Visiodroid »**
 (Linux).
 
-### En Wi-Fi
+### Avec l'interface graphique (le plus simple)
+
+Une fenêtre regroupe tous les réglages : Wi-Fi ou USB, adresse IP, port,
+résolution, images/s, effet miroir, webcam virtuelle oui/non (et, sous
+Linux, le périphérique `/dev/videoN`). Elle affiche l'état de la connexion,
+le débit reçu, un **aperçu** de l'image et un journal des messages. Les
+réglages sont **retenus** pour la fois suivante.
+
+- **Windows** : crée une fois pour toutes un raccourci sur le Bureau :
+
+  ```powershell
+  pwsh -ExecutionPolicy Bypass -File C:\Visiodroid\pc\windows\creer-raccourci.ps1
+  ```
+
+  Ensuite, double-clique sur **Visiodroid** sur le Bureau. (Ou, dans le
+  dossier `pc` : `python interface.py`.)
+- **CachyOS / Arch** (paquet installé avec `makepkg -si`) : **Visiodroid**
+  apparaît dans le menu des applications, ou tape `visiodroid-interface`.
+- **Autre Linux** : dans le dossier `pc/`, environnement activé :
+  `python interface.py` (Tkinter est fourni par le paquet `python3-tk`).
+
+Remplis les champs, clique **▶ Démarrer**, puis **■ Arrêter** quand tu as
+fini. La ligne de commande ci-dessous reste disponible pour ceux qui la
+préfèrent.
+
+### En ligne de commande : en Wi-Fi
 
 Le PC et le téléphone doivent être sur **le même réseau Wi-Fi**. Lance, en
 remplaçant l'adresse par celle affichée dans l'app (« Wi-Fi : … ») :
@@ -204,7 +229,7 @@ remplaçant l'adresse par celle affichée dans l'app (« Wi-Fi : … ») :
 python visiodroid.py --ip 192.168.1.42
 ```
 
-### En USB (plus stable, sans Wi-Fi)
+### En ligne de commande : en USB (plus stable, sans Wi-Fi)
 
 Le téléphone doit être branché avec le débogage USB activé. Lance le
 programme **sans `--ip`** :

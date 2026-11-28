@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Visiodroid
+GenericName=Webcam depuis le téléphone
+Comment=Utilise la caméra d'un smartphone Android comme webcam
+Exec=visiodroid-interface
+Icon=camera-web
+Terminal=false
+Categories=AudioVideo;Video;Utility;
+Keywords=webcam;camera;android;telephone;
