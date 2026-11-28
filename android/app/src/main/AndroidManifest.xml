@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Carte d'identité de l'application : permissions et écrans. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- L'app a besoin d'une caméra (avant ou arrière). -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="true" />
+
+    <!-- Accès à la caméra (demandé à l'utilisateur au premier lancement). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Accès au réseau pour envoyer les images au PC. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17+ : sans cette permission (groupe « Appareils à proximité »),
+         Android jette en silence les connexions qui arrivent par le Wi-Fi.
+         L'USB (adb forward) n'est pas concerné. -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <application
+        android:allowBackup="false"
+        android:label="@string/app_name"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+
+        <!--
+            Écran principal, bloqué en mode paysage (comme une webcam).
+            configChanges : l'écran n'est pas recréé si on tourne ou plie le
+            téléphone, pour ne pas couper la diffusion.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:exported="true"
+            android:screenOrientation="landscape">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

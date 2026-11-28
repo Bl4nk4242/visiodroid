@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tous les textes affichés par l'application. -->
+<resources>
+    <string name="app_name">Visiodroid</string>
+
+    <string name="titre_camera">Caméra</string>
+    <string name="camera_arriere">Arrière</string>
+    <string name="camera_avant">Avant</string>
+
+    <string name="titre_resolution">Résolution</string>
+    <string name="res_480">480p</string>
+    <string name="res_720">720p</string>
+    <string name="res_1080">1080p</string>
+
+    <string name="titre_fps">Images par seconde</string>
+    <string name="fps_15">15</string>
+    <string name="fps_30">30</string>
+    <string name="fps_60">60</string>
+
+    <string name="titre_qualite">Qualité de l\'image</string>
+    <string name="qualite_basse">Basse</string>
+    <string name="qualite_normale">Normale</string>
+    <string name="qualite_haute">Haute</string>
+
+    <string name="bouton_demarrer">Démarrer</string>
+    <string name="bouton_arreter">Arrêter</string>
+    <string name="bouton_autoriser">Autoriser la caméra</string>
+
+    <string name="etat_permission">Visiodroid a besoin d\'accéder à la caméra. Appuie sur « Autoriser la caméra ».</string>
+    <string name="etat_pret">Prêt. Appuie sur Démarrer.</string>
+    <string name="etat_attente">En attente du PC…</string>
+    <string name="etat_connecte_wifi">PC connecté (%1$s)</string>
+    <string name="etat_connecte_usb">PC connecté (USB)</string>
+    <string name="etat_envoi">Envoi : %1$d × %2$d, %3$d img/s</string>
+    <string name="etat_fps_ajuste">%1$d img/s non disponible avec cette caméra : %2$d img/s choisi.</string>
+    <string name="etat_port_occupe">Impossible d\'ouvrir le port %1$d (déjà utilisé ?). Redémarre l\'app.</string>
+    <string name="etat_erreur_camera">Erreur caméra : %1$s</string>
+
+    <string name="adresse_wifi">Wi-Fi : %1$s</string>
+    <string name="adresse_wifi_absente">Wi-Fi : non connecté</string>
+    <string name="adresse_usb">USB : 127.0.0.1:%1$d (après adb forward)</string>
+</resources>

@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Mise en page de l'écran (en paysage) :
+    à gauche l'aperçu de la caméra, à droite le panneau de réglages.
+-->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/racine"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:orientation="horizontal">
+
+    <!-- Aperçu de ce que filme la caméra. -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/apercu"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1" />
+
+    <!-- Panneau de réglages (défilable si l'écran est petit). -->
+    <ScrollView
+        android:layout_width="280dp"
+        android:layout_height="match_parent"
+        android:background="#FFFFFF">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/app_name"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <!-- Choix de la caméra -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/titre_camera"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/groupe_camera"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checkedButton="@+id/camera_arriere"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/camera_arriere"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/camera_arriere" />
+
+                <RadioButton
+                    android:id="@+id/camera_avant"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/camera_avant" />
+            </RadioGroup>
+
+            <!-- Choix de la résolution -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/titre_resolution"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/groupe_resolution"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checkedButton="@+id/res_720"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/res_480"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/res_480" />
+
+                <RadioButton
+                    android:id="@+id/res_720"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/res_720" />
+
+                <RadioButton
+                    android:id="@+id/res_1080"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/res_1080" />
+            </RadioGroup>
+
+            <!-- Choix du nombre d'images par seconde -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/titre_fps"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/groupe_fps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checkedButton="@+id/fps_30"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/fps_15"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/fps_15" />
+
+                <RadioButton
+                    android:id="@+id/fps_30"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/fps_30" />
+
+                <RadioButton
+                    android:id="@+id/fps_60"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/fps_60" />
+            </RadioGroup>
+
+            <!-- Qualité de compression des images (plus haute = plus net, mais plus de données) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/titre_qualite"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/groupe_qualite"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checkedButton="@+id/qualite_normale"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/qualite_basse"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/qualite_basse" />
+
+                <RadioButton
+                    android:id="@+id/qualite_normale"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/qualite_normale" />
+
+                <RadioButton
+                    android:id="@+id/qualite_haute"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/qualite_haute" />
+            </RadioGroup>
+
+            <!-- Bouton principal Démarrer / Arrêter -->
+            <Button
+                android:id="@+id/bouton_diffusion"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="@string/bouton_demarrer" />
+
+            <!-- État de la diffusion -->
+            <TextView
+                android:id="@+id/texte_etat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textSize="15sp" />
+
+            <!-- Adresse à taper sur le PC -->
+            <TextView
+                android:id="@+id/texte_adresse"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textIsSelectable="true"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

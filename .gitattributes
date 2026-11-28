@@ -1,0 +1,9 @@
+# Fins de ligne Linux (LF) pour les scripts : indispensable pour le PKGBUILD
+# et les scripts Python lancés sous Linux, même si le dépôt est cloné sous Windows.
+*.py      text eol=lf
+*.sh      text eol=lf
+PKGBUILD  text eol=lf
+gradlew   text eol=lf
+*.bat     text eol=crlf
+*.jar     binary
+*.apk     binary

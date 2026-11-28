@@ -1,0 +1,278 @@
+# Visiodroid
+
+Utilise la caméra de ton smartphone Android comme webcam sur ton PC
+(Windows 11 ou Linux), en Wi-Fi ou par câble USB.
+
+Le projet a trois dossiers :
+
+| Dossier    | Contenu |
+|------------|---------|
+| `android/` | L'application du téléphone (Kotlin + CameraX). Elle filme et envoie les images. |
+| `pc/`      | Le programme du PC (Python). Il reçoit les images et les envoie dans une webcam virtuelle, utilisable dans Teams, Discord, Zoom, OBS, le navigateur… |
+| `docs/`    | La description technique du protocole réseau. |
+
+> **État actuel : phase 3.** Webcam virtuelle sous Windows 11 (via la caméra
+> virtuelle d'OBS) et sous Linux (via v4l2loopback), reconnexion
+> automatique, USB automatique, réglages mémorisés.
+
+---
+
+## 1. Installer l'app sur le téléphone
+
+Il faut le faire une seule fois (et après chaque modification de l'app).
+
+### 1.1 Préparer le téléphone
+
+1. **Activer le mode développeur** : *Paramètres › À propos du téléphone*,
+   puis touche **7 fois** « Numéro de build » (sur Xiaomi : « Version MIUI »
+   ou « Version du SE »). Un message confirme « Vous êtes développeur ».
+2. **Activer le débogage USB** : *Paramètres › Options pour les
+   développeurs* (parfois dans *Système* ou *Paramètres supplémentaires*),
+   active **Débogage USB**. Sur Xiaomi, active aussi **Installer via USB**.
+3. Branche le téléphone au PC. Sur le téléphone, accepte la fenêtre
+   « Autoriser le débogage USB ? » (coche « Toujours autoriser »).
+
+### 1.2 Compiler et lancer l'app avec Android Studio
+
+1. Ouvre **Android Studio**.
+2. Menu **File › Open…**, choisis le dossier `C:\Visiodroid\android`
+   (le dossier `android`, pas `Visiodroid`), puis **OK**.
+   Si on te demande « Trust Project? », clique **Trust Project**.
+3. Attends la fin de la « synchronisation Gradle » (barre de progression en
+   bas à droite). **La première fois, ça peut prendre 5 à 15 minutes** :
+   Android Studio télécharge Gradle et les bibliothèques.
+4. En haut de la fenêtre, à côté du bouton ▶ vert, vérifie que le nom de ton
+   téléphone est sélectionné.
+5. Clique sur **▶ (Run 'app')**. L'app s'installe et s'ouvre sur le téléphone.
+6. Au premier lancement, accepte l'accès à la caméra.
+
+Ensuite l'app reste installée : tu peux la lancer depuis l'icône
+**Visiodroid** du téléphone, sans Android Studio.
+
+> **Sans câble ni adb** : on peut aussi copier le fichier
+> `app/build/outputs/apk/debug/app-debug.apk` sur le téléphone (par
+> l'Explorateur Windows) et le toucher dans l'app *Fichiers* pour l'installer.
+
+> En cas d'erreur rouge dans Android Studio, copie le message (onglet
+> **Build** en bas) et colle-le à Claude.
+
+---
+
+## 2. Installer le programme PC
+
+### Windows 11
+
+1. **Python 3** : s'il n'est pas installé, ouvre PowerShell et tape
+   `winget install Python.Python.3.13`, ou télécharge-le sur
+   <https://www.python.org/downloads/>.
+2. **OBS Studio** : `winget install OBSProject.OBSStudio`, ou télécharge-le
+   sur <https://obsproject.com>. Visiodroid utilise seulement la *caméra
+   virtuelle* installée avec OBS : **inutile de lancer OBS** ensuite.
+3. Ouvre PowerShell dans le dossier `C:\Visiodroid\pc` et installe les
+   bibliothèques :
+
+   ```powershell
+   python -m pip install -r requirements.txt
+   ```
+
+Dans les applications (Teams, Discord, Zoom…), la webcam s'appelle
+**« OBS Virtual Camera »**.
+
+### Linux (Ubuntu, Debian, Mint…)
+
+1. Installe Python, adb et le module de webcam virtuelle :
+
+   ```bash
+   sudo apt install python3 python3-venv python3-pip adb v4l2loopback-dkms
+   ```
+
+2. Crée la webcam virtuelle (voir [Le module v4l2loopback](#le-module-v4l2loopback)
+   ci-dessous).
+3. Dans le dossier `pc/`, crée un environnement Python dédié (les
+   distributions récentes interdisent d'installer des bibliothèques dans le
+   Python du système) et installe les bibliothèques :
+
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install -r requirements.txt
+   ```
+
+   Pour les fois suivantes, il suffit de refaire `source .venv/bin/activate`
+   avant de lancer le programme.
+
+### CachyOS / Arch Linux (paquet installable)
+
+Sur CachyOS, le plus simple est d'installer Visiodroid comme un vrai paquet.
+Il apporte la commande `visiodroid`, et pacman gère les dépendances.
+
+1. Installe les outils, adb et le module de webcam virtuelle. Il faut aussi
+   les *en-têtes* de ton noyau pour compiler le module
+   (`linux-cachyos-headers` pour le noyau CachyOS par défaut ; tape
+   `uname -r` pour voir ton noyau) :
+
+   ```bash
+   sudo pacman -S --needed base-devel android-tools v4l2loopback-dkms linux-cachyos-headers
+   ```
+
+2. Crée la webcam virtuelle (voir [Le module v4l2loopback](#le-module-v4l2loopback)).
+3. Copie le dossier `pc/` du projet sur la machine (clé USB, réseau…), par
+   exemple dans `~/visiodroid-pc`, puis :
+
+   ```bash
+   cd ~/visiodroid-pc/packaging/arch
+   makepkg -si
+   ```
+
+   `makepkg` fabrique le paquet puis l'installe (il demande ton mot de
+   passe). Il télécharge au passage la bibliothèque `pyvirtualcam`, absente
+   des dépôts Arch.
+4. Ensuite, depuis n'importe quel dossier : `visiodroid --ip 192.168.1.42` (Wi-Fi)
+   ou simplement `visiodroid` (USB).
+
+Après une mise à jour du code, recopie le dossier `pc/` puis refais
+`makepkg -sif` (`-f` force la reconstruction). Pour désinstaller :
+`sudo pacman -R visiodroid`.
+
+### Le module v4l2loopback
+
+Sous Linux, la webcam virtuelle est créée par le module du noyau
+**v4l2loopback**. Pour le charger tout de suite :
+
+```bash
+sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="Visiodroid" exclusive_caps=1
+```
+
+Cela crée `/dev/video10`, nommée **« Visiodroid »** dans les applications.
+(`exclusive_caps=1` est nécessaire pour que Chrome, Firefox et Zoom la
+voient.)
+
+Pour qu'elle soit créée **automatiquement à chaque démarrage** :
+
+```bash
+echo "v4l2loopback" | sudo tee /etc/modules-load.d/v4l2loopback.conf
+echo 'options v4l2loopback devices=1 video_nr=10 card_label="Visiodroid" exclusive_caps=1' | sudo tee /etc/modprobe.d/v4l2loopback.conf
+```
+
+**Cas du Secure Boot.** Si `modprobe` répond *« Key was rejected by
+service »*, c'est que le Secure Boot est activé et que le module compilé sur
+ta machine n'est pas signé :
+
+- **Ubuntu / Debian / Mint** : à l'installation de `v4l2loopback-dkms`, un
+  écran demande de choisir un mot de passe. Redémarre : un écran bleu
+  *« MOK management »* apparaît, choisis **Enroll MOK › Continue › Yes**,
+  tape ce mot de passe, puis redémarre. Si tu as raté cet écran :
+  `sudo dpkg-reconfigure v4l2loopback-dkms`, puis redémarre.
+- **CachyOS / Arch** : le Secure Boot y est rarement actif. S'il l'est et que
+  le module est refusé, le plus simple est de désactiver le Secure Boot dans
+  le BIOS/UEFI. On peut aussi signer le module avec ta propre clé (via
+  `sbctl` ou la configuration de DKMS), mais c'est plus technique.
+
+Pour vérifier que la webcam existe : `v4l2-ctl --list-devices` (paquet
+`v4l-utils`), ou `ls /dev/video*`.
+
+---
+
+## 3. Utilisation
+
+Dans l'app du téléphone : choisis la caméra, la résolution, le nombre
+d'images par seconde (15, 30 ou 60) et la qualité de l'image (Basse,
+Normale, Haute), puis appuie sur **Démarrer**. L'app affiche l'adresse à
+utiliser, puis, une fois le PC connecté, la taille et le débit réellement
+envoyés. Tes choix sont **retenus** pour le prochain lancement.
+
+> **Qualité** : « Haute » donne une image plus nette mais envoie environ deux
+> fois plus de données que « Basse ». Si l'image saccade en Wi-Fi, baisse la
+> qualité ou la résolution.
+
+> Les choix grisés ne sont pas possibles avec cette caméra et cette
+> résolution (le 60 img/s n'existe souvent qu'en 720p ou moins). Le débit
+> réel peut être plus bas que demandé si le Wi-Fi est lent ou la pièce
+> sombre.
+
+Sur le PC, lance le programme **avec la même résolution que dans l'app**
+(par défaut 720p). Ensuite, dans Teams, Discord, Zoom ou le navigateur,
+choisis la webcam **« OBS Virtual Camera »** (Windows) ou **« Visiodroid »**
+(Linux).
+
+### En Wi-Fi
+
+Le PC et le téléphone doivent être sur **le même réseau Wi-Fi**. Lance, en
+remplaçant l'adresse par celle affichée dans l'app (« Wi-Fi : … ») :
+
+```powershell
+python visiodroid.py --ip 192.168.1.42
+```
+
+### En USB (plus stable, sans Wi-Fi)
+
+Le téléphone doit être branché avec le débogage USB activé. Lance le
+programme **sans `--ip`** :
+
+```powershell
+python visiodroid.py
+```
+
+Le programme utilise adb tout seul pour passer par le câble (il cherche adb
+dans le PATH, dans `C:\platform-tools` et dans le SDK d'Android Studio).
+Si tu débranches puis rebranches le téléphone, il refait la liaison
+automatiquement.
+
+### Coupures et reconnexion automatique
+
+Si le téléphone n'est pas encore prêt, ou si la connexion se coupe (app
+arrêtée ou passée en arrière-plan, écran éteint, Wi-Fi perdu, câble
+débranché…), **le programme ne s'arrête pas** : il réessaie toutes les
+2 secondes. Pendant ce temps, la webcam affiche « En attente du
+telephone… », puis l'image revient dès que tu appuies de nouveau sur
+**Démarrer** dans l'app. Inutile de relancer le programme, ni de changer de
+caméra dans Discord ou Teams.
+
+### Quitter
+
+Appuie sur **Ctrl+C** dans le terminal (ou **Q** dans la fenêtre d'aperçu).
+Sur le téléphone, appuie sur **Arrêter**.
+
+### Options
+
+```text
+python visiodroid.py --help
+  --ip IP                adresse IP du téléphone (Wi-Fi) ; sans --ip : USB automatique
+  --port PORT            port du téléphone (par défaut 4747)
+  --resolution RES       taille de la webcam : 480p, 720p (par défaut) ou 1080p
+  --fps N                images/seconde annoncées par la webcam (par défaut 30)
+  --miroir               retourne l'image gauche/droite
+  --apercu               affiche aussi le flux dans une fenêtre
+  --sans-webcam          fenêtre d'aperçu seulement, sans webcam virtuelle (test)
+  --peripherique CHEMIN  Linux : webcam v4l2loopback à utiliser, ex. /dev/video10
+```
+
+Exemple : webcam 1080p à 30 img/s avec aperçu :
+
+```powershell
+python visiodroid.py --ip 192.168.1.42 --resolution 1080p --fps 30 --apercu
+```
+
+Si l'image du téléphone n'a pas la taille de la webcam (autre résolution ou
+autres proportions), elle est redimensionnée sans être déformée, avec des
+bandes noires si besoin.
+
+---
+
+## 4. Problèmes fréquents
+
+| Message | Solution |
+|---------|----------|
+| « Connexion refusée » | Appuie sur **Démarrer** dans l'app. Vérifie l'adresse IP. |
+| « Le téléphone ne répond pas » | PC et téléphone sur le même Wi-Fi ? Certaines box « invités » isolent les appareils : utilise l'USB. Sur Android 17+, autorise **Appareils à proximité** pour Visiodroid (*Paramètres › Applis › Visiodroid › Autorisations*). |
+| « Le téléphone a fermé la connexion » | L'app a arrêté de diffuser : appuie sur **Démarrer**. Le programme se reconnecte tout seul. |
+| « Plus d'image reçue depuis 10 s » | Garde l'app Visiodroid au premier plan, écran allumé. Le programme se reconnecte dès que l'app diffuse de nouveau. |
+| « Caméra virtuelle introuvable » (Windows) | Installe OBS Studio. S'il est installé : ouvre-le une fois, clique « Démarrer la caméra virtuelle » puis « Arrêter », et ferme-le. |
+| « La caméra virtuelle d'OBS est déjà utilisée » | La caméra virtuelle est déjà démarrée dans OBS : arrête-la, ou ferme OBS. |
+| « Caméra virtuelle introuvable » (Linux) | Charge le module v4l2loopback (voir plus haut). |
+| La webcam n'apparaît pas dans Chrome / Zoom (Linux) | Recharge le module avec `exclusive_caps=1` : `sudo modprobe -r v4l2loopback` puis la commande `modprobe` ci-dessus. |
+| « Aucun téléphone détecté en USB » | Câble de données (pas seulement de charge) ? Débogage USB activé et autorisé sur le téléphone ? |
+| Image saccadée en Wi-Fi | Choisis 480p ou 720p, rapproche-toi de la box, ou passe en USB. |
+| 60 img/s grisé | La caméra ne le permet pas à cette résolution : essaie 720p, ou l'autre caméra. |
+
+Le fonctionnement technique est décrit dans [docs/protocole.md](docs/protocole.md).
