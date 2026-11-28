@@ -84,6 +84,7 @@ class MainActivity : ComponentActivity() {
     private var chargementCamera = false
     private val executeurAnalyse: ExecutorService = Executors.newSingleThreadExecutor()
     private var serveur: TcpServer? = null
+    private var streamer: CameraStreamer? = null // compresse et envoie les images
 
     // Ce que permet la caméra choisie
     private var aCameraAvant = true
@@ -208,6 +209,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         serveur?.arreter()
+        streamer?.fermer()
         executeurAnalyse.shutdown()
     }
 
@@ -334,16 +336,20 @@ class MainActivity : ComponentActivity() {
         val plage = plageFpsChoisie(plagesCamera)
 
         fournisseur.unbindAll()
+        streamer?.fermer() // l'ancien streamer et ses threads ne servent plus
+        streamer = null
         try {
             val srv = serveur
             val casUtilisation = if (enDiffusion && srv != null) {
                 val qualite = BOUTONS_QUALITE[groupeQualite.checkedRadioButtonId] ?: 80
-                analyse.setAnalyzer(executeurAnalyse, CameraStreamer(srv, qualite) { largeur, hauteur, imagesParSeconde ->
+                val nouveauStreamer = CameraStreamer(srv, qualite) { largeur, hauteur, imagesParSeconde ->
                     runOnUiThread {
                         statistiques = getString(R.string.etat_envoi, largeur, hauteur, imagesParSeconde)
                         rafraichirEcran()
                     }
-                })
+                }
+                streamer = nouveauStreamer
+                analyse.setAnalyzer(executeurAnalyse, nouveauStreamer)
                 listOf(previsualisation, analyse)
             } else {
                 listOf(previsualisation) // hors diffusion : seulement l'aperçu

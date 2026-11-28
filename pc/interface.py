@@ -8,7 +8,6 @@ Lancement :
     python interface.py          (ou double-clic sur le raccourci « Visiodroid »)
 """
 
-import base64
 import json
 import os
 import queue
@@ -356,9 +355,10 @@ class Application:
     def _afficher_apercu(self, image):
         """Affiche une image OpenCV (BGR) en petit dans la fenêtre."""
         petite = adapter_taille(image, LARGEUR_APERCU, HAUTEUR_APERCU)
-        ok, png = cv2.imencode(".png", petite)
+        # Format PPM (pixels bruts, sans compression) : plus rapide à produire que le PNG.
+        ok, ppm = cv2.imencode(".ppm", petite)
         if ok:
-            self._photo = tk.PhotoImage(data=base64.b64encode(png.tobytes()).decode("ascii"))
+            self._photo = tk.PhotoImage(data=ppm.tobytes(), format="ppm")
             self.apercu.configure(image=self._photo)
 
     def _journaliser(self, texte):

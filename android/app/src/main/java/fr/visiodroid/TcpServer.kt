@@ -63,6 +63,7 @@ class TcpServer(
                 break // le serveur a été fermé avec arreter()
             }
             nouveauClient.tcpNoDelay = true // envoie chaque image sans attendre
+            nouveauClient.sendBufferSize = 1 shl 20 // tampon d'envoi de 1 Mo : absorbe les à-coups du Wi-Fi
             synchronized(this) {
                 fermerClient() // un seul PC à la fois
                 client = nouveauClient
