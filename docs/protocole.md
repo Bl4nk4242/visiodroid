@@ -59,6 +59,26 @@ Exemple : une image de 70 000 octets est précédée de `00 01 11 70`.
 - Le PC considère qu'un JPEG de plus de 20 Mo, ou de taille 0, indique des
   données corrompues et ferme la connexion.
 
+## Découverte automatique (Wi-Fi)
+
+Pour que le PC trouve le téléphone sans qu'on tape son adresse IP :
+
+1. Pendant la diffusion, le téléphone écoute aussi en **UDP** sur le même
+   numéro de port (4747).
+2. Le PC envoie le texte `VISIODROID?` (UTF-8) « à tout le réseau » :
+   à l'adresse de diffusion de chacun de ses réseaux (ex. `192.168.1.255`)
+   et à `255.255.255.255`. Il le répète 3 fois en 1,2 s (l'UDP peut se perdre).
+3. Chaque téléphone répond, à l'adresse et au port d'où vient la question :
+   `VISIODROID <version> <port TCP> <nom du téléphone>`,
+   par exemple `VISIODROID 1 4747 Redmi Note 14`.
+4. L'adresse IP du téléphone est celle d'où vient la réponse ; le PC se
+   connecte ensuite en TCP comme d'habitude.
+
+Le PC s'en sert quand l'adresse est laissée vide (`--ip auto` en ligne de
+commande) et, si une adresse indiquée ne répond plus, pour retrouver le
+téléphone à sa nouvelle adresse. Côté Android, un `MulticastLock` empêche le
+Wi-Fi d'ignorer ces messages pour économiser la batterie.
+
 ## Fin de connexion
 
 - Le téléphone ferme la connexion quand on appuie sur « Arrêter » ou qu'on

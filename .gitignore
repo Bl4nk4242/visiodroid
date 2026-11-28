@@ -18,3 +18,7 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+
+# Programme Windows (.exe) fabriqué par pc/windows/construire-exe.ps1
+pc/dist/
+pc/build/

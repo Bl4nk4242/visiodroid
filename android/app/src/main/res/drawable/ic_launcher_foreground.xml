@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icône de l'app, dessin : téléphone, objectif et point rouge « en direct ».
+     Même dessin que l'icône du PC (pc/icone/creer_icone.py). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- téléphone -->
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M45,28h18a7,7 0,0 1,7 7v38a7,7 0,0 1,-7 7h-18a7,7 0,0 1,-7 -7v-38a7,7 0,0 1,7 -7z" />
+    <!-- haut-parleur -->
+    <path android:fillColor="#FFC5D3EA"
+        android:pathData="M51,32.5h6a1,1 0,0 1,0 2h-6a1,1 0,0 1,0 -2z" />
+    <!-- objectif : trois cercles et un reflet -->
+    <path android:fillColor="#FF12306B"
+        android:pathData="M43,50a11,11 0,1 0,22 0a11,11 0,1 0,-22 0z" />
+    <path android:fillColor="#FF2F7BEA"
+        android:pathData="M46.5,50a7.5,7.5 0,1 0,15 0a7.5,7.5 0,1 0,-15 0z" />
+    <path android:fillColor="#FF0B1E45"
+        android:pathData="M49.5,50a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M49.2,47a1.8,1.8 0,1 0,3.6 0a1.8,1.8 0,1 0,-3.6 0z" />
+    <!-- point rouge « en direct » -->
+    <path android:fillColor="#FFFF4D4D"
+        android:pathData="M61.8,74a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0z" />
+</vector>

@@ -9,6 +9,7 @@ toutes les 2 secondes ; pendant ce temps, la webcam affiche « En attente du
 telephone ».
 
 Exemples :
+    python visiodroid.py --ip auto                         (Wi-Fi, téléphone trouvé tout seul)
     python visiodroid.py --ip 192.168.1.42                 (Wi-Fi)
     python visiodroid.py                                   (USB : adb est lancé automatiquement)
     python visiodroid.py --ip 192.168.1.42 --apercu        (+ fenêtre d'aperçu)
@@ -30,18 +31,19 @@ except ImportError:
     )
     sys.exit(1)
 
-from usb import ErreurAdb
+from liaison_usb import ErreurAdb
 
 
 def lire_arguments():
     analyseur = argparse.ArgumentParser(
         description="Utilise la caméra de ton téléphone Android (app Visiodroid) comme webcam sur ce PC.",
-        epilog="Exemples : python visiodroid.py --ip 192.168.1.42   (Wi-Fi)   |   python visiodroid.py   (USB)",
+        epilog="Exemples : python visiodroid.py --ip auto   (Wi-Fi)   |   python visiodroid.py   (USB)",
     )
     analyseur.add_argument(
         "--ip",
         default="",
-        help="adresse IP du téléphone, affichée dans l'app (Wi-Fi). Sans --ip : connexion USB automatique via adb.",
+        help="adresse IP du téléphone, affichée dans l'app (Wi-Fi), ou « auto » pour le trouver tout seul "
+             "sur le Wi-Fi. Sans --ip : connexion USB automatique via adb.",
     )
     analyseur.add_argument(
         "--port",

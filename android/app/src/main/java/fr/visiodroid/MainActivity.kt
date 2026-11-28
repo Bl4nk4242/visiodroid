@@ -88,6 +88,7 @@ class MainActivity : ComponentActivity() {
     private var chargementCamera = false
     private val executeurAnalyse: ExecutorService = Executors.newSingleThreadExecutor()
     private var serveur: TcpServer? = null
+    private var decouverte: Decouverte? = null // répond au PC qui cherche le téléphone
     private var streamer: CameraStreamer? = null // compresse et envoie les images
 
     // Ce que permet la caméra choisie
@@ -215,6 +216,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         serveur?.arreter()
+        decouverte?.arreter()
         streamer?.fermer()
         executeurAnalyse.shutdown()
     }
@@ -466,6 +468,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         serveur = nouveauServeur
+        decouverte = Decouverte(this, PORT).also { it.demarrer() } // le PC peut trouver le téléphone seul
         enDiffusion = true
         statistiques = null
         notePlantage = null // message vu : on le retire
@@ -477,6 +480,8 @@ class MainActivity : ComponentActivity() {
     private fun arreterDiffusion() {
         serveur?.arreter()
         serveur = null
+        decouverte?.arreter()
+        decouverte = null
         enDiffusion = false
         ipClient = null
         statistiques = null

@@ -13,9 +13,14 @@
          Android jette en silence les connexions qui arrivent par le Wi-Fi.
          L'USB (adb forward) n'est pas concerné. -->
     <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Découverte automatique : laisse passer le message « où es-tu ? » du PC,
+         envoyé à tout le Wi-Fi (accordée d'office, rien à demander). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 

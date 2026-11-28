@@ -62,13 +62,40 @@ Ensuite l'app reste installée : tu peux la lancer depuis l'icône
 
 ### Windows 11
 
+Dans tous les cas, il faut **OBS Studio** : `winget install OBSProject.OBSStudio`,
+ou télécharge-le sur <https://obsproject.com>. Visiodroid utilise seulement la
+*caméra virtuelle* installée avec OBS : **inutile de lancer OBS** ensuite.
+
+#### Le plus simple : le programme tout prêt (Visiodroid.exe)
+
+Pas besoin d'installer Python. Le programme est fabriqué une fois, sur un PC
+qui a Python (ici, le tien), avec :
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\Visiodroid\pc\windows\construire-exe.ps1
+```
+
+On obtient :
+
+- `C:\Visiodroid\pc\dist\Visiodroid\Visiodroid.exe` : le programme (garde
+  tout le dossier `Visiodroid` avec lui, le `.exe` seul ne suffit pas) ;
+- `C:\Visiodroid\pc\dist\Visiodroid-windows.zip` : le même dossier en une
+  archive, à copier sur un autre PC. Là-bas, clic droit › **Extraire tout**,
+  puis double-clic sur `Visiodroid.exe`.
+
+Le raccourci du Bureau (voir [Utilisation](#avec-linterface-graphique-le-plus-simple))
+ouvre directement ce programme s'il existe.
+
+> Au premier lancement, Windows SmartScreen ou l'antivirus peuvent se méfier
+> d'un programme « inconnu » : clique **Informations complémentaires ›
+> Exécuter quand même**.
+
+#### Avec Python (pour modifier le code)
+
 1. **Python 3** : s'il n'est pas installé, ouvre PowerShell et tape
    `winget install Python.Python.3.13`, ou télécharge-le sur
    <https://www.python.org/downloads/>.
-2. **OBS Studio** : `winget install OBSProject.OBSStudio`, ou télécharge-le
-   sur <https://obsproject.com>. Visiodroid utilise seulement la *caméra
-   virtuelle* installée avec OBS : **inutile de lancer OBS** ensuite.
-3. Ouvre PowerShell dans le dossier `C:\Visiodroid\pc` et installe les
+2. Ouvre PowerShell dans le dossier `C:\Visiodroid\pc` et installe les
    bibliothèques :
 
    ```powershell
@@ -127,7 +154,7 @@ Il apporte la commande `visiodroid`, et pacman gère les dépendances.
    `makepkg` fabrique le paquet puis l'installe (il demande ton mot de
    passe). Il télécharge au passage la bibliothèque `pyvirtualcam`, absente
    des dépôts Arch.
-4. Ensuite, depuis n'importe quel dossier : `visiodroid --ip 192.168.1.42` (Wi-Fi)
+4. Ensuite, depuis n'importe quel dossier : `visiodroid --ip auto` (Wi-Fi)
    ou simplement `visiodroid` (USB).
 
 Après une mise à jour du code, recopie le dossier `pc/` puis refais
@@ -236,14 +263,24 @@ Remplis les champs, clique **▶ Démarrer**, puis **■ Arrêter** quand tu as
 fini. La ligne de commande ci-dessous reste disponible pour ceux qui la
 préfèrent.
 
+**L'adresse IP n'est pas obligatoire.** Laisse le champ *Adresse IP* vide :
+Visiodroid trouve tout seul le téléphone sur le Wi-Fi (il faut d'abord
+appuyer sur **Démarrer** dans l'app). Le bouton **Chercher** fait la même
+recherche et remplit le champ. Et si une adresse tapée ne répond plus
+(le téléphone en a reçu une nouvelle de la box), Visiodroid retrouve le
+téléphone et continue à sa nouvelle adresse.
+
 ### En ligne de commande : en Wi-Fi
 
-Le PC et le téléphone doivent être sur **le même réseau Wi-Fi**. Lance, en
-remplaçant l'adresse par celle affichée dans l'app (« Wi-Fi : … ») :
+Le PC et le téléphone doivent être sur **le même réseau Wi-Fi**. Lance :
 
 ```powershell
-python visiodroid.py --ip 192.168.1.42
+python visiodroid.py --ip auto
 ```
+
+`auto` : le téléphone est trouvé tout seul. On peut aussi donner l'adresse
+affichée dans l'app (« Wi-Fi : … »), par exemple `--ip 192.168.1.42`.
+Pour simplement voir quels téléphones répondent : `python decouverte.py`.
 
 ### En ligne de commande : en USB (plus stable, sans Wi-Fi)
 
@@ -278,7 +315,8 @@ Sur le téléphone, appuie sur **Arrêter**.
 
 ```text
 python visiodroid.py --help
-  --ip IP                adresse IP du téléphone (Wi-Fi) ; sans --ip : USB automatique
+  --ip IP                adresse IP du téléphone (Wi-Fi), ou « auto » pour le trouver
+                         tout seul ; sans --ip : USB automatique
   --port PORT            port du téléphone (par défaut 4747)
   --resolution RES       taille de la webcam : 480p, 720p (par défaut) ou 1080p
   --fps N                images/seconde annoncées par la webcam (par défaut 30)
@@ -306,6 +344,7 @@ bandes noires si besoin.
 | Message | Solution |
 |---------|----------|
 | « Connexion refusée » | Appuie sur **Démarrer** dans l'app. Vérifie l'adresse IP. |
+| « Aucun téléphone Visiodroid trouvé sur le Wi-Fi » | Appuie sur **Démarrer** dans l'app (le téléphone ne répond que pendant la diffusion). Même Wi-Fi des deux côtés ? Certaines box ou pare-feu bloquent la recherche : tape alors l'adresse affichée dans l'app. |
 | « Le téléphone ne répond pas » | PC et téléphone sur le même Wi-Fi ? Certaines box « invités » isolent les appareils : utilise l'USB. Sur Android 17+, autorise **Appareils à proximité** pour Visiodroid (*Paramètres › Applis › Visiodroid › Autorisations*). |
 | « Le téléphone a fermé la connexion » | L'app a arrêté de diffuser : appuie sur **Démarrer**. Le programme se reconnecte tout seul. |
 | « Plus d'image reçue depuis 10 s » | Garde l'app Visiodroid au premier plan, écran allumé. Le programme se reconnecte dès que l'app diffuse de nouveau. |

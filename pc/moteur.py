@@ -6,6 +6,10 @@ l'interface graphique (interface.py).
 Si la connexion est impossible ou se coupe (app arrêtée, écran éteint, câble
 débranché…), le moteur réessaie tout seul toutes les 2 secondes ; pendant ce
 temps, la webcam affiche « En attente du telephone ».
+
+En Wi-Fi, l'adresse du téléphone peut être trouvée automatiquement (ip="auto") ;
+et si l'adresse indiquée ne répond plus (elle a changé), le moteur cherche
+le téléphone sur le réseau et continue avec sa nouvelle adresse.
 """
 
 import sys
@@ -15,11 +19,13 @@ from dataclasses import dataclass
 
 import cv2
 
+from decouverte import chercher_telephones
 from recepteur import ErreurConnexion, Recepteur
 from sortie import CompteurImages, WebcamVirtuelle, decoder_jpeg, image_attente, module_v4l2loopback_charge
-from usb import relier_port, trouver_adb
+from liaison_usb import relier_port, trouver_adb
 
 PORT_PAR_DEFAUT = 4747
+IP_AUTOMATIQUE = "auto"         # valeur de Reglages.ip pour chercher le téléphone tout seul
 PAUSE_AVANT_NOUVEL_ESSAI = 2.0  # secondes
 APERCU_MAX_PAR_SECONDE = 10     # images d'aperçu fournies à l'interface
 
@@ -41,7 +47,7 @@ ERREUR = "erreur"
 @dataclass
 class Reglages:
     """Tous les réglages d'une session Visiodroid."""
-    ip: str = ""                # adresse du téléphone ; vide = connexion USB via adb
+    ip: str = ""                # adresse du téléphone ; "auto" = la trouver seul ; vide = USB via adb
     port: int = PORT_PAR_DEFAUT
     resolution: str = "720p"    # taille de la webcam virtuelle
     fps: int = 30               # images/seconde annoncées par la webcam
@@ -54,6 +60,10 @@ class Reglages:
     def usb(self):
         return not self.ip.strip()
 
+    @property
+    def automatique(self):
+        return self.ip.strip().lower() == IP_AUTOMATIQUE
+
     def taille_webcam(self):
         """(largeur, hauteur) de la webcam : 1280x720 en paysage, 720x1280 en portrait."""
         largeur, hauteur = RESOLUTIONS[self.resolution]
@@ -65,16 +75,19 @@ class Arret(Exception):
 
 
 class Moteur:
-    def __init__(self, reglages, sur_message=print, sur_etat=None):
+    def __init__(self, reglages, sur_message=print, sur_etat=None, sur_telephone=None):
         """
-        reglages    : un objet Reglages.
-        sur_message : fonction appelée avec chaque message à montrer à l'utilisateur.
-        sur_etat    : fonction appelée à chaque changement d'état (ARRETE, ATTENTE…).
+        reglages      : un objet Reglages.
+        sur_message   : fonction appelée avec chaque message à montrer à l'utilisateur.
+        sur_etat      : fonction appelée à chaque changement d'état (ARRETE, ATTENTE…).
+        sur_telephone : fonction appelée avec (ip, port) quand le téléphone a été
+                        trouvé automatiquement à une nouvelle adresse.
         Attention : ces fonctions sont appelées depuis le thread du moteur.
         """
         self.reglages = reglages
         self._sur_message = sur_message
         self._sur_etat = sur_etat or (lambda etat: None)
+        self._sur_telephone = sur_telephone or (lambda ip, port: None)
         self._arret_demande = threading.Event()
         self._recepteur = None
         self._verrou = threading.Lock()
@@ -126,28 +139,50 @@ class Moteur:
             sorties.extend(sorties_en_plus)
 
             attente = image_attente(largeur, hauteur, "En attente du telephone...")
-            ip = "127.0.0.1" if r.usb else r.ip.strip()
-            self._recepteur = Recepteur(ip, r.port)
-            mode = "USB (via adb)" if r.usb else f"Wi-Fi, {ip}:{r.port}"
-            self._message(f"Connexion au téléphone en {mode}...")
+            # Adresse actuelle du téléphone (None = à chercher sur le Wi-Fi).
+            if r.usb:
+                ip, port = "127.0.0.1", r.port
+                self._message("Connexion au téléphone en USB (via adb)...")
+            elif r.automatique:
+                ip, port = None, r.port
+                self._message("Recherche du téléphone sur le Wi-Fi...")
+            else:
+                ip, port = r.ip.strip(), r.port
+                self._message(f"Connexion au téléphone en Wi-Fi, {ip}:{port}...")
             dernier_probleme = None
 
             # Se connecter, diffuser, et recommencer après une coupure.
             while not self._arret_demande.is_set():
+                connecte = False
                 try:
                     self._changer_etat(ATTENTE)
                     self._envoyer(sorties, attente)
                     if r.usb:
-                        relier_port(adb, r.port)
+                        relier_port(adb, port)
+                    if ip is None:
+                        ip, port = self._trouver_telephone()
+                    self._recepteur = Recepteur(ip, port)
+                    if self._arret_demande.is_set():
+                        break
                     self._recepteur.connecter()
+                    connecte = True
                     self._changer_etat(CONNECTE)
-                    self._message("Connecté ! Le flux du téléphone est envoyé.")
+                    self._message(f"Connecté à {ip} ! Le flux du téléphone est envoyé."
+                                  if not r.usb else "Connecté ! Le flux du téléphone est envoyé.")
                     dernier_probleme = None
                     self._diffuser(sorties)
                 except ErreurConnexion as erreur:
-                    self._recepteur.fermer()
+                    if self._recepteur is not None:
+                        self._recepteur.fermer()
                     if self._arret_demande.is_set():
                         break
+                    # En Wi-Fi, l'adresse a peut-être changé : on cherche le téléphone.
+                    if not r.usb and ip is not None and not connecte:
+                        trouve = self._chercher_ailleurs(ip)
+                        if trouve is not None:
+                            ip, port = trouve
+                            dernier_probleme = None
+                            continue  # nouvel essai tout de suite, à la nouvelle adresse
                     self._changer_etat(ATTENTE)
                     # N'affiche un problème qu'une fois, pas toutes les 2 secondes.
                     if str(erreur) != dernier_probleme:
@@ -168,6 +203,35 @@ class Moteur:
                 self._changer_etat(ARRETE)
 
     # --- Détails ------------------------------------------------------------
+
+    def _trouver_telephone(self):
+        """Cherche le téléphone sur le Wi-Fi ; renvoie (ip, port) ou lève ErreurConnexion."""
+        telephones = chercher_telephones()
+        if not telephones:
+            raise ErreurConnexion(
+                "Aucun téléphone Visiodroid trouvé sur le Wi-Fi.\n"
+                "  - As-tu appuyé sur « Démarrer » dans l'app ?\n"
+                "  - Le PC et le téléphone sont-ils sur le même Wi-Fi ?\n"
+                "  - Sinon, tape l'adresse IP affichée dans l'app."
+            )
+        choisi = telephones[0]
+        if len(telephones) > 1:
+            autres = ", ".join(str(t) for t in telephones[1:])
+            self._message(f"Plusieurs téléphones trouvés : {choisi} est utilisé (autres : {autres}).")
+        else:
+            self._message(f"Téléphone trouvé : {choisi}.")
+        self._sur_telephone(choisi.ip, choisi.port)
+        return choisi.ip, choisi.port
+
+    def _chercher_ailleurs(self, ancienne_ip):
+        """L'adresse ne répond pas : le téléphone a-t-il une nouvelle adresse ? (ip, port) ou None."""
+        telephones = [t for t in chercher_telephones() if t.ip != ancienne_ip]
+        if not telephones:
+            return None
+        choisi = telephones[0]
+        self._message(f"Le téléphone a changé d'adresse : {choisi} trouvé, connexion...")
+        self._sur_telephone(choisi.ip, choisi.port)
+        return choisi.ip, choisi.port
 
     def _diffuser(self, sorties):
         """Reçoit les images du téléphone et les envoie aux sorties, jusqu'à une coupure."""

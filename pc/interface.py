@@ -20,10 +20,11 @@ from tkinter import messagebox, ttk
 
 try:
     import cv2
-    from moteur import (ARRETE, ATTENTE, CONNECTE, DEMARRAGE, ERREUR, PORT_PAR_DEFAUT,
+    from decouverte import chercher_telephones
+    from moteur import (ARRETE, ATTENTE, CONNECTE, DEMARRAGE, ERREUR, IP_AUTOMATIQUE, PORT_PAR_DEFAUT,
                         RESOLUTIONS, Moteur, Reglages)
     from sortie import ErreurSortie, adapter_taille, image_attente
-    from usb import ErreurAdb
+    from liaison_usb import ErreurAdb
 except ImportError as erreur_import:
     tk.Tk().withdraw()
     messagebox.showerror(
@@ -185,15 +186,18 @@ class Application:
         ttk.Label(connexion, text="Adresse IP :").grid(row=0, column=1, padx=(12, 4))
         self.champ_ip = ttk.Entry(connexion, textvariable=self.ip, width=16)
         self.champ_ip.grid(row=0, column=2)
-        ttk.Label(connexion, text="Port :").grid(row=0, column=3, padx=(12, 4))
+        self.bouton_chercher = ttk.Button(connexion, text="Chercher", command=self.chercher)
+        self.bouton_chercher.grid(row=0, column=3, padx=(4, 0))
+        ttk.Label(connexion, text="Port :").grid(row=0, column=4, padx=(12, 4))
         self.champ_port = ttk.Entry(connexion, textvariable=self.port, width=6)
-        self.champ_port.grid(row=0, column=4)
+        self.champ_port.grid(row=0, column=5)
         self.radio_usb = ttk.Radiobutton(connexion, text="Câble USB (adb est lancé automatiquement)",
                                          variable=self.mode, value="usb", command=self._maj_champs)
-        self.radio_usb.grid(row=1, column=0, columnspan=5, sticky="w", pady=(4, 0))
+        self.radio_usb.grid(row=1, column=0, columnspan=6, sticky="w", pady=(4, 0))
         ttk.Label(connexion, foreground=gris,
-                  text="L'adresse IP est affichée dans l'app Visiodroid (ligne « Wi-Fi : … »).") \
-            .grid(row=2, column=0, columnspan=5, sticky="w", pady=(4, 0))
+                  text="Adresse vide : le téléphone est trouvé tout seul (appuie d'abord sur\n"
+                       "« Démarrer » dans l'app). Son adresse est aussi affichée dans l'app.") \
+            .grid(row=2, column=0, columnspan=6, sticky="w", pady=(4, 0))
 
         # Webcam virtuelle
         webcam = ttk.LabelFrame(cadre, text="Webcam virtuelle", padding=8)
@@ -269,10 +273,35 @@ class Application:
             reglages,
             sur_message=lambda texte: self.evenements.put(("message", texte)),
             sur_etat=lambda etat: self.evenements.put(("etat", etat)),
+            sur_telephone=lambda ip, port: self.evenements.put(("telephone", (ip, port))),
         )
         self.thread = threading.Thread(target=self._faire_tourner, args=(self.moteur,), daemon=True)
         self.thread.start()
         self._maj_champs(en_marche=True)
+
+    def chercher(self):
+        """Bouton « Chercher » : trouve les téléphones sur le Wi-Fi et remplit l'adresse."""
+        self.bouton_chercher.configure(state="disabled")
+        self._journaliser("Recherche des téléphones sur le Wi-Fi...")
+        threading.Thread(target=lambda: self.evenements.put(("trouves", chercher_telephones())),
+                         daemon=True).start()
+
+    def _afficher_trouves(self, telephones):
+        """Résultat du bouton « Chercher »."""
+        self._maj_champs()
+        if not telephones:
+            self._journaliser("Aucun téléphone trouvé. As-tu appuyé sur « Démarrer » dans l'app ? "
+                              "Le PC et le téléphone sont-ils sur le même Wi-Fi ?")
+            return
+        choisi = telephones[0]
+        self.ip.set(choisi.ip)
+        self.port.set(str(choisi.port))
+        if len(telephones) == 1:
+            self._journaliser(f"Téléphone trouvé : {choisi}. Appuie sur Démarrer.")
+        else:
+            liste = ", ".join(str(t) for t in telephones)
+            self._journaliser(f"Téléphones trouvés : {liste}. {choisi} est choisi "
+                              "(tape une autre adresse pour en changer).")
 
     def arreter(self):
         if self.moteur is not None:
@@ -302,11 +331,7 @@ class Application:
     def _lire_reglages(self):
         """Construit les Reglages à partir des champs, ou affiche ce qui ne va pas."""
         usb = self.mode.get() == "usb"
-        ip = self.ip.get().strip()
-        if not usb and not ip:
-            messagebox.showwarning("Visiodroid", "Indique l'adresse IP affichée dans l'app du téléphone,\n"
-                                                 "ou choisis « Câble USB ».")
-            return None
+        ip = self.ip.get().strip() or IP_AUTOMATIQUE  # adresse vide : le moteur cherche le téléphone
         try:
             port = int(self.port.get())
             if not 1 <= port <= 65535:
@@ -357,7 +382,9 @@ class Application:
             widget.configure(state=lecture)
         if self.champ_peripherique is not None:
             self.champ_peripherique.configure(state=normal)
-        self.champ_ip.configure(state="disabled" if en_marche or self.mode.get() == "usb" else "normal")
+        wifi_modifiable = "disabled" if en_marche or self.mode.get() == "usb" else "normal"
+        self.champ_ip.configure(state=wifi_modifiable)
+        self.bouton_chercher.configure(state=wifi_modifiable)
         self.bouton_demarrer.configure(state="disabled" if en_marche else "normal")
         self.bouton_arreter.configure(state="normal" if en_marche else "disabled")
 
@@ -375,6 +402,16 @@ class Application:
                 self.etiquette_etat.configure(text=texte, fg=couleur)
                 if contenu != CONNECTE:
                     self.etiquette_debit.configure(text="")
+            elif genre == "trouves":
+                self._afficher_trouves(contenu)
+            elif genre == "telephone":
+                # Téléphone trouvé à une nouvelle adresse : on la retient (sauf en
+                # mode « adresse vide », où il sera de toute façon recherché).
+                ip, port = contenu
+                if self.ip.get().strip():
+                    self.ip.set(ip)
+                    self.port.set(str(port))
+                    enregistrer_reglages(self._reglages_a_enregistrer())
             elif genre == "montrer":
                 self.racine.deiconify()   # sort la fenêtre de la barre des tâches si réduite
                 self.racine.lift()
@@ -418,18 +455,38 @@ class Application:
         self.journal.configure(state="disabled")
 
 
+def chemin_ressource(nom):
+    """Chemin d'un fichier livré avec Visiodroid (icône…), aussi dans le .exe Windows."""
+    dossier = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(dossier, nom)
+
+
+def mettre_icone(racine):
+    """Icône de la fenêtre et de la barre des tâches (si le fichier est présent)."""
+    try:
+        if sys.platform == "win32" and os.path.exists(chemin_ressource("visiodroid.ico")):
+            racine.iconbitmap(default=chemin_ressource("visiodroid.ico"))
+        elif os.path.exists(chemin_ressource("visiodroid.png")):
+            racine.iconphoto(True, tk.PhotoImage(file=chemin_ressource("visiodroid.png")))
+    except tk.TclError:
+        pass  # pas d'icône : sans importance
+
+
 def main():
     if sys.platform == "win32":
-        # Texte net sur les écrans à haute résolution (sinon Windows agrandit une image floue).
         try:
             import ctypes
+            # Texte net sur les écrans à haute résolution (sinon Windows agrandit une image floue).
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            # Barre des tâches : montre l'icône Visiodroid au lieu de celle de Python.
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Visiodroid.Interface")
         except (AttributeError, OSError):
             pass
     verrou = prendre_verrou()
     if verrou is None:
         return  # Visiodroid est déjà ouvert : sa fenêtre vient de passer au premier plan
     racine = tk.Tk()
+    mettre_icone(racine)
     style = ttk.Style(racine)
     if sys.platform != "win32" and "clam" in style.theme_names():
         style.theme_use("clam")  # thème plus moderne que celui par défaut sous Linux
