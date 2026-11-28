@@ -10,20 +10,31 @@ import java.net.Socket
 import kotlin.concurrent.thread
 
 /**
- * Petit serveur TCP : le téléphone attend que le PC se connecte, puis lui
- * envoie les images une par une (voir docs/protocole.md).
+ * Petit serveur TCP : le téléphone attend que le PC se connecte, lui envoie
+ * un en-tête qui annonce le format (JPEG ou H.264), puis les images une par
+ * une (voir docs/protocole.md).
  *
  * Un seul PC à la fois : si un deuxième PC se connecte, il remplace le premier.
  *
  * @param port port d'écoute (4747 par défaut)
+ * @param format FORMAT_JPEG ou FORMAT_H264 (annoncé au PC dans l'en-tête)
  * @param surChangementClient appelé quand un PC se connecte (avec son adresse IP)
  *        ou se déconnecte (avec null). Attention : appelé depuis un thread
  *        secondaire, pas depuis l'écran.
  */
 class TcpServer(
     private val port: Int,
+    private val format: Int,
     private val surChangementClient: (String?) -> Unit,
 ) {
+    companion object {
+        const val FORMAT_JPEG = 0
+        const val FORMAT_H264 = 1
+
+        /** Début de l'en-tête : « VSD2 » (Visiodroid, protocole version 2). */
+        private val MAGIE = byteArrayOf('V'.code.toByte(), 'S'.code.toByte(), 'D'.code.toByte(), '2'.code.toByte())
+    }
+
     @Volatile private var socketServeur: ServerSocket? = null
     @Volatile private var client: Socket? = null
     @Volatile private var sortie: DataOutputStream? = null
@@ -31,6 +42,13 @@ class TcpServer(
     /** Vrai si un PC est connecté et attend des images. */
     val clientConnecte: Boolean
         get() = client != null
+
+    /**
+     * Augmente de 1 à chaque nouveau PC. Permet à l'encodeur H.264 de savoir
+     * qu'il doit envoyer une image complète (« image clé ») au nouveau venu.
+     */
+    @Volatile var numeroClient = 0
+        private set
 
     /**
      * Ouvre le port et commence à attendre le PC (en arrière-plan).
@@ -65,7 +83,12 @@ class TcpServer(
             val nouvelleSortie = try {
                 nouveauClient.tcpNoDelay = true // envoie chaque image sans attendre
                 nouveauClient.sendBufferSize = 1 shl 20 // tampon d'envoi de 1 Mo : absorbe les à-coups du Wi-Fi
-                DataOutputStream(BufferedOutputStream(nouveauClient.getOutputStream(), 64 * 1024))
+                DataOutputStream(BufferedOutputStream(nouveauClient.getOutputStream(), 64 * 1024)).apply {
+                    // En-tête : « VSD2 », le format, puis 3 octets réservés (à zéro).
+                    write(MAGIE)
+                    write(byteArrayOf(format.toByte(), 0, 0, 0))
+                    flush()
+                }
             } catch (e: IOException) {
                 // Le PC a raccroché aussitôt (simple test du port, reconnexion
                 // interrompue…) : on l'ignore. Sans ce garde-fou, l'erreur
@@ -77,25 +100,32 @@ class TcpServer(
                 fermerClient() // un seul PC à la fois
                 client = nouveauClient
                 sortie = nouvelleSortie
+                numeroClient++
             }
             surChangementClient(nouveauClient.inetAddress.hostAddress)
         }
     }
 
+    /** Envoie une image JPEG au PC (voir envoyerDonnees). */
+    fun envoyerImage(jpeg: ByteArrayOutputStream) = envoyer(jpeg.size()) { jpeg.writeTo(it) }
+
+    /** Envoie un morceau de vidéo H.264 au PC (voir envoyerDonnees). */
+    fun envoyerDonnees(donnees: ByteArray) = envoyer(donnees.size) { it.write(donnees) }
+
     /**
-     * Envoie une image JPEG au PC : sa taille sur 4 octets (big-endian),
-     * puis les octets de l'image. Ne fait rien si aucun PC n'est connecté.
+     * Envoie au PC une taille sur 4 octets (big-endian), puis les octets.
+     * Ne fait rien si aucun PC n'est connecté.
      *
      * Cet appel est bloquant : si le réseau est lent, la caméra attend et
      * saute des images, ce qui évite d'accumuler du retard.
      */
-    fun envoyerImage(jpeg: ByteArrayOutputStream) {
+    private inline fun envoyer(taille: Int, ecrire: (DataOutputStream) -> Unit) {
         var deconnecte = false
         synchronized(this) {
             val flux = sortie ?: return
             try {
-                flux.writeInt(jpeg.size()) // writeInt écrit toujours en big-endian
-                jpeg.writeTo(flux)
+                flux.writeInt(taille) // writeInt écrit toujours en big-endian
+                ecrire(flux)
                 flux.flush()
             } catch (e: IOException) {
                 // Le PC s'est déconnecté (programme fermé, Wi-Fi coupé…).

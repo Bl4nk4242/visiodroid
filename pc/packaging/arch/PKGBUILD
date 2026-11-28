@@ -14,7 +14,7 @@
 # (git clone / git pull) sur la machine CachyOS.
 
 pkgname=visiodroid
-pkgver=0.6.0
+pkgver=0.7.0
 pkgrel=1
 pkgdesc="Utilise la caméra d'un smartphone Android comme webcam (programme PC)"
 arch=('x86_64')
@@ -23,6 +23,7 @@ depends=(
     'python'
     'python-numpy'
     'python-opencv'     # décodage JPEG et fenêtre d'aperçu (tire aussi qt6-base)
+    'python-av'         # décodage de la vidéo H.264 (PyAV, avec FFmpeg)
     'tk'                # interface graphique (Tkinter)
     'polkit'            # pkexec : crée la webcam au lancement si elle manque
 )
@@ -38,7 +39,7 @@ package() {
     local dossier_lib="$pkgdir/usr/lib/visiodroid"
 
     # Le code Python va dans /usr/lib/visiodroid
-    for fichier in visiodroid.py interface.py moteur.py recepteur.py sortie.py liaison_usb.py decouverte.py; do
+    for fichier in visiodroid.py interface.py moteur.py recepteur.py sortie.py liaison_usb.py decouverte.py decodage.py; do
         install -Dm644 "$dossier_pc/$fichier" "$dossier_lib/$fichier"
     done
 

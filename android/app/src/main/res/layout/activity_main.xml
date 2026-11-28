@@ -161,6 +161,34 @@
                     android:text="@string/fps_60" />
             </RadioGroup>
 
+            <!-- Format envoyé au PC : vidéo H.264 (léger) ou images JPEG (l'ancien format) -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/titre_format"
+                android:textStyle="bold" />
+
+            <RadioGroup
+                android:id="@+id/groupe_format"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checkedButton="@+id/format_h264"
+                android:orientation="horizontal">
+
+                <RadioButton
+                    android:id="@+id/format_h264"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/format_h264" />
+
+                <RadioButton
+                    android:id="@+id/format_jpeg"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/format_jpeg" />
+            </RadioGroup>
+
             <!-- Qualité de compression des images (plus haute = plus net, mais plus de données) -->
             <TextView
                 android:layout_width="wrap_content"

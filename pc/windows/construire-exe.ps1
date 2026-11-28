@@ -17,14 +17,15 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Installation impossible (connexion Inter
 
 Write-Host "2/3 Fabrication du programme (1 a 2 minutes)..."
 # --windowed     : pas de fenetre noire de console
-# --collect-all  : pyvirtualcam contient un module natif (lien avec la camera d'OBS)
+# --collect-all  : pyvirtualcam (lien avec la camera d'OBS) et av (decodage H.264,
+#                  avec FFmpeg) contiennent des modules natifs a embarquer en entier
 # --add-data     : icones, utilisees par la fenetre
 $ico = Join-Path $dossierPc 'visiodroid.ico'
 $png = Join-Path $dossierPc 'visiodroid.png'
 py -m PyInstaller --noconfirm --clean --log-level WARN `
     --name Visiodroid --windowed --icon $ico `
     --add-data "${ico};." --add-data "${png};." `
-    --collect-all pyvirtualcam `
+    --collect-all pyvirtualcam --collect-all av `
     --distpath dist --workpath build --specpath build `
     (Join-Path $dossierPc 'interface.py')
 if ($LASTEXITCODE -ne 0) { Write-Error "La fabrication du programme a echoue (voir les messages ci-dessus)."; exit 1 }

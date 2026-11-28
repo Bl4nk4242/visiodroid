@@ -21,6 +21,9 @@
     <string name="fps_30">30</string>
     <string name="fps_60">60</string>
 
+    <string name="titre_format">Format vidéo</string>
+    <string name="format_h264">H.264</string>
+    <string name="format_jpeg">JPEG</string>
     <string name="titre_qualite">Qualité de l\'image</string>
     <string name="qualite_basse">Basse</string>
     <string name="qualite_normale">Normale</string>

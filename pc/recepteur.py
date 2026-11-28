@@ -1,7 +1,10 @@
 """Réception des images envoyées par le téléphone (voir docs/protocole.md).
 
-Le téléphone est le serveur, le PC se connecte à lui. Chaque image arrive
-sous la forme :  [taille sur 4 octets, big-endian] [image JPEG].
+Le téléphone est le serveur, le PC se connecte à lui. Il commence par un
+en-tête de 8 octets : « VSD2 » puis le format (0 = JPEG, 1 = H.264) et 3 octets
+réservés. Ensuite, chaque image arrive sous la forme :
+    [taille sur 4 octets, big-endian] [image JPEG, ou morceau de vidéo H.264]
+Une ancienne app (protocole 1) n'envoie pas d'en-tête : c'est alors du JPEG.
 """
 
 import socket
@@ -10,6 +13,9 @@ import struct
 # Une image JPEG 1080p fait en général moins de 1 Mo : au-delà de 20 Mo,
 # les données sont forcément corrompues.
 TAILLE_MAX_IMAGE = 20 * 1024 * 1024
+
+MAGIE = b"VSD2"                       # début de l'en-tête (protocole version 2)
+FORMATS = {0: "jpeg", 1: "h264"}      # format annoncé dans l'en-tête
 
 
 class ErreurConnexion(Exception):
@@ -28,6 +34,8 @@ class Recepteur:
         self.delai_connexion = delai_connexion
         self.delai = delai
         self.socket = None
+        self.format = "jpeg"          # format des images, lu dans l'en-tête
+        self._taille_en_attente = None
 
     def connecter(self):
         """Se connecte au téléphone, ou lève ErreurConnexion avec une explication."""
@@ -53,10 +61,27 @@ class Recepteur:
         # Les images doivent ensuite arriver régulièrement.
         self.socket.settimeout(self.delai)
 
+        # En-tête : quel format le téléphone va-t-il envoyer ?
+        debut = self._lire_exactement(4)
+        if debut == MAGIE:
+            code = self._lire_exactement(4)[0]
+            if code not in FORMATS:
+                raise ErreurConnexion(
+                    f"Le téléphone envoie un format inconnu ({code}) : mets à jour le programme PC."
+                )
+            self.format = FORMATS[code]
+        else:
+            # Ancienne app, sans en-tête : ces 4 octets sont déjà la taille de la 1re image JPEG.
+            self.format = "jpeg"
+            (self._taille_en_attente,) = struct.unpack(">I", debut)
+
     def lire_image(self):
-        """Attend la prochaine image et renvoie ses octets JPEG."""
-        entete = self._lire_exactement(4)
-        (taille,) = struct.unpack(">I", entete)  # ">I" = entier non signé, big-endian
+        """Attend la prochaine image et renvoie ses octets (JPEG ou H.264)."""
+        if self._taille_en_attente is not None:
+            taille, self._taille_en_attente = self._taille_en_attente, None
+        else:
+            entete = self._lire_exactement(4)
+            (taille,) = struct.unpack(">I", entete)  # ">I" = entier non signé, big-endian
         if taille == 0 or taille > TAILLE_MAX_IMAGE:
             raise ErreurConnexion(f"Données invalides reçues (taille d'image annoncée : {taille} octets).")
         return self._lire_exactement(taille)

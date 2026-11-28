@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             R.id.fps_15 to "15", R.id.fps_30 to "30", R.id.fps_60 to "60",
             R.id.qualite_basse to "basse", R.id.qualite_normale to "normale", R.id.qualite_haute to "haute",
             R.id.orientation_paysage to "paysage", R.id.orientation_portrait to "portrait",
+            R.id.format_h264 to "h264", R.id.format_jpeg to "jpeg",
         )
         const val FICHIER_REGLAGES = "reglages"
         const val CLE_PLANTAGE = "dernier_plantage"
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var groupeFps: RadioGroup
     private lateinit var groupeQualite: RadioGroup
     private lateinit var groupeOrientation: RadioGroup
+    private lateinit var groupeFormat: RadioGroup
     private lateinit var panneau: ScrollView
     private lateinit var boutonDiffusion: Button
     private lateinit var texteEtat: TextView
@@ -89,7 +91,7 @@ class MainActivity : ComponentActivity() {
     private val executeurAnalyse: ExecutorService = Executors.newSingleThreadExecutor()
     private var serveur: TcpServer? = null
     private var decouverte: Decouverte? = null // répond au PC qui cherche le téléphone
-    private var streamer: CameraStreamer? = null // compresse et envoie les images
+    private var streamer: Diffuseur? = null // compresse et envoie les images (JPEG ou H.264)
 
     // Ce que permet la caméra choisie
     private var aCameraAvant = true
@@ -124,6 +126,7 @@ class MainActivity : ComponentActivity() {
         groupeFps = findViewById(R.id.groupe_fps)
         groupeQualite = findViewById(R.id.groupe_qualite)
         groupeOrientation = findViewById(R.id.groupe_orientation)
+        groupeFormat = findViewById(R.id.groupe_format)
         panneau = findViewById(R.id.panneau)
         boutonDiffusion = findViewById(R.id.bouton_diffusion)
         texteEtat = findViewById(R.id.texte_etat)
@@ -144,12 +147,12 @@ class MainActivity : ComponentActivity() {
 
         // Changer un réglage l'enregistre et relance la caméra
         // (sauf la qualité, utilisée seulement au démarrage de la diffusion).
-        for (groupe in listOf(groupeCamera, groupeResolution, groupeFps, groupeQualite, groupeOrientation)) {
+        for (groupe in listOf(groupeCamera, groupeResolution, groupeFps, groupeQualite, groupeOrientation, groupeFormat)) {
             groupe.setOnCheckedChangeListener { _, _ ->
                 if (miseAJourEnCours) return@setOnCheckedChangeListener // changement automatique : ni enregistré ni relancé
                 enregistrerReglages()
                 when (groupe) {
-                    groupeQualite -> {} // utilisée seulement au démarrage de la diffusion
+                    groupeQualite, groupeFormat -> {} // utilisés seulement au démarrage de la diffusion
                     groupeOrientation -> appliquerOrientation() // la caméra sera relancée une fois l'écran tourné
                     else -> {
                         noteFps = null
@@ -259,6 +262,7 @@ class MainActivity : ComponentActivity() {
         "fps" to groupeFps,
         "qualite" to groupeQualite,
         "orientation" to groupeOrientation,
+        "format" to groupeFormat,
     )
 
     /** Coche les boutons enregistrés lors du dernier lancement. */
@@ -350,7 +354,11 @@ class MainActivity : ComponentActivity() {
             .setResolutionSelector(selecteurResolution())
             // Si l'envoi est trop lent, on garde seulement l'image la plus récente.
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            // H.264 : format YUV, celui qu'attend l'encodeur vidéo. JPEG : pixels RGBA.
+            .setOutputImageFormat(
+                if (formatChoisi() == TcpServer.FORMAT_H264) ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888
+                else ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888
+            )
             // CameraX redresse lui-même les images (paysage ou portrait selon la tenue du téléphone).
             .setOutputImageRotationEnabled(true)
             .build()
@@ -377,12 +385,19 @@ class MainActivity : ComponentActivity() {
         try {
             val srv = serveur
             val casUtilisation = if (enDiffusion && srv != null) {
-                val qualite = BOUTONS_QUALITE[groupeQualite.checkedRadioButtonId] ?: 80
-                val nouveauStreamer = CameraStreamer(srv, qualite) { largeur, hauteur, imagesParSeconde ->
+                val surStatistiques = { largeur: Int, hauteur: Int, imagesParSeconde: Int ->
                     runOnUiThread {
                         statistiques = getString(R.string.etat_envoi, largeur, hauteur, imagesParSeconde)
                         rafraichirEcran()
                     }
+                }
+                val nouveauStreamer: Diffuseur = if (formatChoisi() == TcpServer.FORMAT_H264) {
+                    // Qualité : 0 = basse, 1 = normale, 2 = haute ; cadence : celle demandée à la caméra.
+                    val niveau = listOf(R.id.qualite_basse, R.id.qualite_normale, R.id.qualite_haute)
+                        .indexOf(groupeQualite.checkedRadioButtonId).coerceAtLeast(0)
+                    EncodeurH264(srv, niveau, plage?.upper ?: 30, surStatistiques)
+                } else {
+                    CameraStreamer(srv, BOUTONS_QUALITE[groupeQualite.checkedRadioButtonId] ?: 80, surStatistiques)
                 }
                 streamer = nouveauStreamer
                 analyse.setAnalyzer(executeurAnalyse, nouveauStreamer)
@@ -430,6 +445,10 @@ class MainActivity : ComponentActivity() {
         plages.firstOrNull { it.lower == fps && it.upper == fps }
             ?: plages.filter { it.upper == fps }.maxByOrNull { it.lower }
 
+    /** Format choisi : vidéo H.264 ou images JPEG. */
+    private fun formatChoisi(): Int =
+        if (groupeFormat.checkedRadioButtonId == R.id.format_jpeg) TcpServer.FORMAT_JPEG else TcpServer.FORMAT_H264
+
     /** Taille d'image demandée à la caméra (format 16:9, la plus proche possible). */
     private fun selecteurResolution(): ResolutionSelector {
         val taille = when (groupeResolution.checkedRadioButtonId) {
@@ -453,7 +472,7 @@ class MainActivity : ComponentActivity() {
         val manquantes = permissionsManquantes()
         if (manquantes.isNotEmpty()) demandePermission.launch(manquantes)
 
-        val nouveauServeur = TcpServer(PORT) { ip ->
+        val nouveauServeur = TcpServer(PORT, formatChoisi()) { ip ->
             runOnUiThread {
                 ipClient = ip
                 if (ip == null) statistiques = null
@@ -509,7 +528,7 @@ class MainActivity : ComponentActivity() {
         // et les choix impossibles avec cette caméra sont grisés.
         findViewById<TextView>(R.id.camera_arriere).isEnabled = !enDiffusion
         findViewById<TextView>(R.id.camera_avant).isEnabled = !enDiffusion && aCameraAvant
-        for (groupe in listOf(groupeResolution, groupeQualite, groupeOrientation)) {
+        for (groupe in listOf(groupeResolution, groupeQualite, groupeOrientation, groupeFormat)) {
             for (i in 0 until groupe.childCount) {
                 groupe.getChildAt(i).isEnabled = !enDiffusion
             }

@@ -3,3 +3,4 @@
 opencv-python   # décodage JPEG et fenêtre d'aperçu
 numpy           # tableaux d'images (utilisé par OpenCV)
 pyvirtualcam    # webcam virtuelle (OBS sous Windows, v4l2loopback sous Linux)
+av              # décodage de la vidéo H.264 (PyAV, contient FFmpeg)

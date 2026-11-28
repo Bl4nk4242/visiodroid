@@ -21,7 +21,8 @@ import cv2
 
 from decouverte import chercher_telephones
 from recepteur import ErreurConnexion, Recepteur
-from sortie import CompteurImages, WebcamVirtuelle, decoder_jpeg, image_attente, module_v4l2loopback_charge
+from decodage import creer_decodeur
+from sortie import CompteurImages, WebcamVirtuelle, image_attente, module_v4l2loopback_charge
 from liaison_usb import relier_port, trouver_adb
 
 PORT_PAR_DEFAUT = 4747
@@ -166,11 +167,12 @@ class Moteur:
                         break
                     self._recepteur.connecter()
                     connecte = True
+                    decodeur = creer_decodeur(self._recepteur.format)
                     self._changer_etat(CONNECTE)
-                    self._message(f"Connecté à {ip} ! Le flux du téléphone est envoyé."
-                                  if not r.usb else "Connecté ! Le flux du téléphone est envoyé.")
+                    origine = "" if r.usb else f" à {ip}"
+                    self._message(f"Connecté{origine} ({decodeur.nom}) ! Le flux du téléphone est envoyé.")
                     dernier_probleme = None
-                    self._diffuser(sorties)
+                    self._diffuser(sorties, decodeur)
                 except ErreurConnexion as erreur:
                     if self._recepteur is not None:
                         self._recepteur.fermer()
@@ -233,12 +235,12 @@ class Moteur:
         self._sur_telephone(choisi.ip, choisi.port)
         return choisi.ip, choisi.port
 
-    def _diffuser(self, sorties):
+    def _diffuser(self, sorties, decodeur):
         """Reçoit les images du téléphone et les envoie aux sorties, jusqu'à une coupure."""
         while not self._arret_demande.is_set():
-            image = decoder_jpeg(self._recepteur.lire_image())
+            image = decodeur.decoder(self._recepteur.lire_image())
             if image is None:
-                continue  # image abîmée : on passe à la suivante
+                continue  # image abîmée (ou pas encore d'image complète) : on passe à la suite
             if self.reglages.miroir:
                 image = cv2.flip(image, 1)  # 1 = retournement gauche/droite
             self.compteur.compter()

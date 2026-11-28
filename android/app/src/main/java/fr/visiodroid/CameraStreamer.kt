@@ -37,7 +37,7 @@ class CameraStreamer(
     private val serveur: TcpServer,
     private val qualiteJpeg: Int = 80,
     private val surStatistiques: (largeur: Int, hauteur: Int, imagesParSeconde: Int) -> Unit,
-) : ImageAnalysis.Analyzer {
+) : Diffuseur {
 
     private companion object {
         const val IMAGES_EN_COURS = 3   // images copiées mais pas encore envoyées
@@ -133,7 +133,7 @@ class CameraStreamer(
     }
 
     /** Arrête les threads (les images en route sont abandonnées). */
-    fun fermer() {
+    override fun fermer() {
         compresseurs.shutdownNow()
         expediteur.shutdownNow()
     }

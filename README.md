@@ -218,6 +218,13 @@ Normale, Haute), puis appuie sur **Démarrer**. L'app affiche l'adresse à
 utiliser, puis, une fois le PC connecté, la taille et le débit réellement
 envoyés. Tes choix sont **retenus** pour le prochain lancement.
 
+> **Format vidéo** : **H.264** (par défaut) envoie une vraie vidéo,
+> compressée par la puce du téléphone : 4 à 5 fois moins de données que le
+> **JPEG** (environ 4 Mbit/s en 720p), donc plus fluide en Wi-Fi. Le JPEG
+> reste disponible en secours. Le programme PC reconnaît tout seul le format
+> reçu. Il faut un programme PC à jour : un ancien affiche « Données
+> invalides (taille d'image annoncée : 1448297522 octets) ».
+
 > **Qualité** : « Haute » donne une image plus nette mais envoie environ deux
 > fois plus de données que « Basse ». Si l'image saccade en Wi-Fi, baisse la
 > qualité ou la résolution.
@@ -343,6 +350,8 @@ bandes noires si besoin.
 
 | Message | Solution |
 |---------|----------|
+| « Données invalides reçues (taille d'image annoncée : 1448297522 octets) » | Le programme PC est trop ancien pour l'app (format H.264) : mets-le à jour (`git pull`, puis refabrique le `.exe` ou le paquet), ou choisis **JPEG** dans l'app. |
+| « La bibliothèque « av » n'est pas installée » | Dans le dossier `pc` : `python -m pip install -r requirements.txt`, ou choisis **JPEG** dans l'app. |
 | « Connexion refusée » | Appuie sur **Démarrer** dans l'app. Vérifie l'adresse IP. |
 | « Aucun téléphone Visiodroid trouvé sur le Wi-Fi » | Appuie sur **Démarrer** dans l'app (le téléphone ne répond que pendant la diffusion). Même Wi-Fi des deux côtés ? Certaines box ou pare-feu bloquent la recherche : tape alors l'adresse affichée dans l'app. |
 | « Le téléphone ne répond pas » | PC et téléphone sur le même Wi-Fi ? Certaines box « invités » isolent les appareils : utilise l'USB. Sur Android 17+, autorise **Appareils à proximité** pour Visiodroid (*Paramètres › Applis › Visiodroid › Autorisations*). |
