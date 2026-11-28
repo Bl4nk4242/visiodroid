@@ -1,0 +1,23 @@
+# Actions lancées par pacman à l'installation et à la mise à jour du paquet.
+
+creer_webcam() {
+    if [ -d /sys/module/v4l2loopback ]; then
+        echo ">>> Visiodroid : module de webcam virtuelle déjà chargé."
+        echo "    (Les réglages « Visiodroid » s'appliqueront au prochain redémarrage.)"
+    elif modprobe v4l2loopback 2>/dev/null; then
+        echo ">>> Visiodroid : webcam virtuelle « Visiodroid » créée (/dev/video10)."
+    else
+        echo ">>> Visiodroid : la webcam virtuelle n'a pas pu être créée maintenant."
+        echo "    Vérifie que v4l2loopback-dkms et les en-têtes de ton noyau sont installés :"
+        echo "      sudo pacman -S v4l2loopback-dkms linux-cachyos-headers"
+        echo "    Elle sera ensuite créée à chaque démarrage, ou au lancement de Visiodroid."
+    fi
+}
+
+post_install() {
+    creer_webcam
+}
+
+post_upgrade() {
+    creer_webcam
+}

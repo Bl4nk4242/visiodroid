@@ -9,6 +9,9 @@
 Chaque sortie reçoit des images déjà décodées (tableaux numpy, couleurs BGR).
 """
 
+import os
+import shutil
+import subprocess
 import sys
 import time
 
@@ -129,6 +132,63 @@ class FenetreAffichage:
 
 
 # ---------------------------------------------------------------------------
+# Linux : création automatique de la webcam (module v4l2loopback)
+# ---------------------------------------------------------------------------
+
+# Réglages du module : une webcam /dev/video10 nommée « Visiodroid », visible
+# par Chrome, Firefox, Discord, Zoom (exclusive_caps=1). Ce sont les mêmes que
+# ceux installés par le paquet CachyOS (packaging/arch/v4l2loopback-visiodroid.conf).
+OPTIONS_V4L2LOOPBACK = ["devices=1", "video_nr=10", "card_label=Visiodroid", "exclusive_caps=1"]
+
+
+def module_v4l2loopback_charge():
+    """Vrai si le module qui crée les webcams virtuelles est déjà chargé dans Linux."""
+    return os.path.isdir("/sys/module/v4l2loopback")
+
+
+def charger_module_v4l2loopback():
+    """
+    Charge le module v4l2loopback, ce qui crée la webcam /dev/video10.
+    Il faut les droits administrateur : pkexec affiche la fenêtre système qui
+    demande le mot de passe. Lève ErreurSortie avec une explication si ça échoue.
+    """
+    commande_manuelle = "sudo modprobe v4l2loopback " + " ".join(OPTIONS_V4L2LOOPBACK)
+    pkexec = shutil.which("pkexec")
+    if pkexec is None:
+        raise ErreurSortie(
+            "La webcam virtuelle n'existe pas et pkexec est introuvable pour la créer.\n"
+            f"  Crée-la à la main :  {commande_manuelle}"
+        )
+    modprobe = shutil.which("modprobe") or "/usr/bin/modprobe"
+    try:
+        resultat = subprocess.run([pkexec, modprobe, "v4l2loopback", *OPTIONS_V4L2LOOPBACK],
+                                  capture_output=True, text=True, timeout=180)
+    except subprocess.TimeoutExpired:
+        raise ErreurSortie("Le mot de passe n'a pas été saisi à temps : la webcam virtuelle n'a pas été créée.")
+
+    if resultat.returncode in (126, 127):  # fenêtre de mot de passe fermée ou refusée
+        raise ErreurSortie(
+            "Création de la webcam virtuelle annulée (mot de passe non donné).\n"
+            f"  Tu peux aussi la créer à la main :  {commande_manuelle}"
+        )
+    if resultat.returncode != 0:
+        detail = (resultat.stderr or resultat.stdout).strip()
+        if "not found" in detail:
+            conseil = ("Le module n'est pas installé : sudo pacman -S v4l2loopback-dkms linux-cachyos-headers\n"
+                       "  (ou, sous Ubuntu/Debian : sudo apt install v4l2loopback-dkms), puis redémarre.")
+        elif "Key was rejected" in detail or "Operation not permitted" in detail:
+            conseil = "Le Secure Boot refuse le module : voir la section « Cas du Secure Boot » du README."
+        else:
+            conseil = f"Essaie à la main :  {commande_manuelle}"
+        raise ErreurSortie(f"Impossible de créer la webcam virtuelle.\n  {conseil}\n  (détail technique : {detail})")
+
+    # Linux met un court instant à faire apparaître /dev/video10.
+    fin = time.monotonic() + 5
+    while not os.path.exists("/dev/video10") and time.monotonic() < fin:
+        time.sleep(0.1)
+
+
+# ---------------------------------------------------------------------------
 # Webcam virtuelle
 # ---------------------------------------------------------------------------
 
@@ -154,6 +214,13 @@ class WebcamVirtuelle:
 
         self.largeur = largeur
         self.hauteur = hauteur
+
+        # Linux : si la webcam virtuelle n'existe pas encore, on la crée.
+        self.module_charge = False
+        if sys.platform.startswith("linux") and not module_v4l2loopback_charge():
+            charger_module_v4l2loopback()
+            self.module_charge = True
+
         backend = "obs" if sys.platform == "win32" else "v4l2loopback"
         try:
             self._camera = pyvirtualcam.Camera(

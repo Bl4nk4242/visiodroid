@@ -5,6 +5,7 @@
 # makepkg installe les dépendances avec pacman, fabrique le paquet
 # visiodroid-*.pkg.tar.zst puis l'installe. Ensuite :
 #   - « Visiodroid » apparaît dans le menu des applications (interface graphique) ;
+#   - la webcam virtuelle « Visiodroid » (/dev/video10) est créée à chaque démarrage ;
 #   - les commandes « visiodroid-interface » et « visiodroid » (ligne de
 #     commande) sont disponibles partout.
 #
@@ -13,7 +14,7 @@
 # (git clone / git pull) sur la machine CachyOS.
 
 pkgname=visiodroid
-pkgver=0.4.0
+pkgver=0.5.0
 pkgrel=1
 pkgdesc="Utilise la caméra d'un smartphone Android comme webcam (programme PC)"
 arch=('x86_64')
@@ -23,8 +24,10 @@ depends=(
     'python-numpy'
     'python-opencv'     # décodage JPEG et fenêtre d'aperçu (tire aussi qt6-base)
     'tk'                # interface graphique (Tkinter)
+    'polkit'            # pkexec : crée la webcam au lancement si elle manque
 )
 makedepends=('python-pip')
+install=visiodroid.install   # crée la webcam virtuelle dès l'installation
 optdepends=(
     'v4l2loopback-dkms: webcam virtuelle (indispensable sauf avec --sans-webcam)'
     'android-tools: connexion par câble USB (adb, lancé automatiquement)'
@@ -59,4 +62,8 @@ FIN
 
     # Entrée « Visiodroid » dans le menu des applications
     install -Dm644 "$startdir/visiodroid.desktop" "$pkgdir/usr/share/applications/visiodroid.desktop"
+
+    # Webcam virtuelle « Visiodroid » (/dev/video10) créée à chaque démarrage du PC
+    install -Dm644 "$startdir/visiodroid-modprobe.conf"     "$pkgdir/usr/lib/modprobe.d/visiodroid.conf"
+    install -Dm644 "$startdir/visiodroid-modules-load.conf" "$pkgdir/usr/lib/modules-load.d/visiodroid.conf"
 }

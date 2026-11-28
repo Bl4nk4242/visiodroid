@@ -8,6 +8,7 @@ débranché…), le moteur réessaie tout seul toutes les 2 secondes ; pendant c
 temps, la webcam affiche « En attente du telephone ».
 """
 
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ from dataclasses import dataclass
 import cv2
 
 from recepteur import ErreurConnexion, Recepteur
-from sortie import CompteurImages, WebcamVirtuelle, decoder_jpeg, image_attente
+from sortie import CompteurImages, WebcamVirtuelle, decoder_jpeg, image_attente, module_v4l2loopback_charge
 from usb import relier_port, trouver_adb
 
 PORT_PAR_DEFAUT = 4747
@@ -114,8 +115,13 @@ class Moteur:
             adb = trouver_adb() if r.usb else None
             largeur, hauteur = r.taille_webcam()
             if r.webcam:
+                if sys.platform.startswith("linux") and not module_v4l2loopback_charge():
+                    self._message("La webcam virtuelle n'existe pas encore : création "
+                                  "(une fenêtre va demander ton mot de passe)...")
                 webcam = WebcamVirtuelle(largeur, hauteur, r.fps, r.peripherique or None)
                 sorties.append(webcam)
+                if webcam.module_charge:
+                    self._message("Webcam virtuelle « Visiodroid » créée.")
                 self._message(f"Webcam virtuelle prête : « {webcam.nom} » ({largeur}x{hauteur}, {r.fps} img/s).")
             sorties.extend(sorties_en_plus)
 

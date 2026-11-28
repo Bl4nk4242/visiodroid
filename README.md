@@ -137,7 +137,17 @@ Après une mise à jour du code, recopie le dossier `pc/` puis refais
 ### Le module v4l2loopback
 
 Sous Linux, la webcam virtuelle est créée par le module du noyau
-**v4l2loopback**. Pour le charger tout de suite :
+**v4l2loopback** (paquet `v4l2loopback-dkms`). **En général, tu n'as rien
+à faire** :
+
+- **avec le paquet CachyOS/Arch** (`makepkg -si`), la webcam « Visiodroid »
+  (`/dev/video10`) est créée dès l'installation, puis à chaque démarrage
+  du PC ;
+- **dans tous les cas**, si elle n'existe pas quand tu cliques
+  **Démarrer**, Visiodroid la crée lui-même : une fenêtre système demande
+  ton mot de passe (une seule fois jusqu'au prochain redémarrage).
+
+Pour la créer à la main (par exemple sans le paquet) :
 
 ```bash
 sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="Visiodroid" exclusive_caps=1

@@ -7,3 +7,6 @@ gradlew   text eol=lf
 *.bat     text eol=crlf
 *.jar     binary
 *.apk     binary
+*.conf    text eol=lf
+*.install text eol=lf
+*.desktop text eol=lf
