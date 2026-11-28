@@ -11,6 +11,7 @@ Lancement :
 import json
 import os
 import queue
+import socket
 import sys
 import threading
 import tkinter as tk
@@ -94,11 +95,42 @@ def enregistrer_reglages(reglages):
 
 
 # ---------------------------------------------------------------------------
+# Une seule fenêtre Visiodroid à la fois
+# ---------------------------------------------------------------------------
+
+# Port local (sur ce PC uniquement) qui sert de « verrou » : la première fenêtre
+# l'occupe ; une deuxième, en le trouvant occupé, demande simplement à la
+# première de se montrer, puis se ferme. (Deux fenêtres se disputeraient la webcam.)
+PORT_VERROU = 47474
+
+
+def prendre_verrou():
+    """
+    Renvoie un socket en écoute si on est la seule fenêtre Visiodroid, ou None
+    si une autre fenêtre est déjà ouverte (elle a alors été prévenue).
+    """
+    verrou = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform == "win32":
+        verrou.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    try:
+        verrou.bind(("127.0.0.1", PORT_VERROU))
+        verrou.listen(1)
+        return verrou
+    except OSError:
+        verrou.close()
+    try:  # une autre fenêtre est ouverte : on lui demande de se montrer
+        socket.create_connection(("127.0.0.1", PORT_VERROU), timeout=2).close()
+    except OSError:
+        pass
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Fenêtre principale
 # ---------------------------------------------------------------------------
 
 class Application:
-    def __init__(self, racine):
+    def __init__(self, racine, verrou=None):
         self.racine = racine
         self.moteur = None
         self.thread = None
@@ -124,6 +156,18 @@ class Application:
         self._maj_champs()
         self._afficher_apercu(image_attente(LARGEUR_APERCU, HAUTEUR_APERCU, "Appuie sur Demarrer"))
         self.racine.after(100, self._actualiser)
+        if verrou is not None:
+            threading.Thread(target=self._ecouter_verrou, args=(verrou,), daemon=True).start()
+
+    def _ecouter_verrou(self, verrou):
+        """Une autre fenêtre Visiodroid vient d'être lancée : on se montre à sa place."""
+        while True:
+            try:
+                connexion, _ = verrou.accept()
+            except OSError:
+                return
+            connexion.close()
+            self.evenements.put(("montrer", None))
 
     # --- Construction de la fenêtre --------------------------------------
 
@@ -331,6 +375,12 @@ class Application:
                 self.etiquette_etat.configure(text=texte, fg=couleur)
                 if contenu != CONNECTE:
                     self.etiquette_debit.configure(text="")
+            elif genre == "montrer":
+                self.racine.deiconify()   # sort la fenêtre de la barre des tâches si réduite
+                self.racine.lift()
+                self.racine.attributes("-topmost", True)  # passe devant les autres fenêtres…
+                self.racine.after(300, lambda: self.racine.attributes("-topmost", False))  # …sans y rester
+                self.racine.focus_force()
             elif genre == "fin":
                 self._maj_champs(en_marche=False)
                 self._afficher_apercu(image_attente(LARGEUR_APERCU, HAUTEUR_APERCU, "Arrete"))
@@ -376,11 +426,14 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except (AttributeError, OSError):
             pass
+    verrou = prendre_verrou()
+    if verrou is None:
+        return  # Visiodroid est déjà ouvert : sa fenêtre vient de passer au premier plan
     racine = tk.Tk()
     style = ttk.Style(racine)
     if sys.platform != "win32" and "clam" in style.theme_names():
         style.theme_use("clam")  # thème plus moderne que celui par défaut sous Linux
-    Application(racine)
+    Application(racine, verrou)
     racine.mainloop()
 
 

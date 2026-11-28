@@ -181,11 +181,14 @@ class WebcamVirtuelle:
         detail = f"\n  (détail technique : {erreur})"
         texte = str(erreur).lower()
         if sys.platform == "win32":
-            if "in use" in texte or "busy" in texte or "already" in texte:
+            # pyvirtualcam dit « not installed » si la caméra d'OBS n'existe pas, et
+            # « could not be started » si elle existe mais qu'un autre programme l'utilise.
+            if "not installed" not in texte:
                 return (
-                    "La caméra virtuelle d'OBS est déjà utilisée.\n"
-                    "  - Si OBS est ouvert, clique « Arrêter la caméra virtuelle » (ou ferme OBS).\n"
-                    "  - Un autre Visiodroid tourne peut-être déjà." + detail
+                    "La caméra virtuelle d'OBS est déjà utilisée par un autre programme.\n"
+                    "  - Une autre fenêtre Visiodroid (ou un Visiodroid en ligne de commande) est\n"
+                    "    peut-être encore ouverte : ferme-la, puis réessaie.\n"
+                    "  - Si OBS est ouvert, clique « Arrêter la caméra virtuelle » (ou ferme OBS)." + detail
                 )
             return (
                 "Caméra virtuelle introuvable : installe OBS Studio (https://obsproject.com).\n"
