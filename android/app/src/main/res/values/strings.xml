@@ -39,6 +39,7 @@
     <string name="etat_fps_ajuste">%1$d img/s non disponible avec cette caméra : %2$d img/s choisi.</string>
     <string name="etat_port_occupe">Impossible d\'ouvrir le port %1$d (déjà utilisé ?). Redémarre l\'app.</string>
     <string name="etat_erreur_camera">Erreur caméra : %1$s</string>
+    <string name="etat_plantage">⚠ La dernière fois, Visiodroid s\'est fermé à cause de cette erreur :\n%1$s</string>
 
     <string name="adresse_wifi">Wi-Fi : %1$s</string>
     <string name="adresse_wifi_absente">Wi-Fi : non connecté</string>

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -41,7 +42,11 @@ class CameraStreamer(
     private companion object {
         const val IMAGES_EN_COURS = 3   // images copiées mais pas encore envoyées
         const val THREADS_JPEG = 2      // compressions en parallèle
+        const val BITMAPS_GARDES = IMAGES_EN_COURS + 1 // taille maximale de la réserve de Bitmaps
     }
+
+    /** Pixels copiés depuis la caméra ; `reutilisable` : le Bitmap peut retourner dans la réserve. */
+    private class Copie(val bitmap: Bitmap, val reutilisable: Boolean)
 
     /** Une image compressée, prête à partir, avec ses temps de traitement. */
     private class ImageJpeg(
@@ -69,6 +74,7 @@ class CameraStreamer(
     private var tempsEnvoiNs = 0L
     private var imagesMesurees = 0
     private var imagesSautees = 0
+    private var formatNote = false
 
     override fun analyze(image: ImageProxy) {
         try {
@@ -84,7 +90,8 @@ class CameraStreamer(
             try {
                 // 1. Copie les pixels dans un Bitmap (l'image est déjà redressée par CameraX).
                 val t0 = System.nanoTime()
-                val bitmap = versBitmap(image)
+                val copie = versBitmap(image)
+                val bitmap = copie.bitmap
                 val conversionNs = System.nanoTime() - t0
 
                 // 2. Compression dans un des threads « JPEG », sans attendre la fin.
@@ -93,7 +100,10 @@ class CameraStreamer(
                     val jpeg = ByteArrayOutputStream(256 * 1024)
                     bitmap.compress(Bitmap.CompressFormat.JPEG, qualiteJpeg, jpeg)
                     val resultat = ImageJpeg(jpeg, bitmap.width, bitmap.height, conversionNs, System.nanoTime() - t1)
-                    bitmapsLibres.add(bitmap) // le Bitmap peut resservir
+                    // Le Bitmap peut resservir, mais la réserve reste petite : sans
+                    // cette limite, elle grossirait de plusieurs Mo par image jusqu'à
+                    // remplir la mémoire du téléphone (et Android fermerait l'app).
+                    if (copie.reutilisable && bitmapsLibres.size < BITMAPS_GARDES) bitmapsLibres.add(bitmap)
                     resultat
                 }
 
@@ -101,15 +111,20 @@ class CameraStreamer(
                 expediteur.execute {
                     try {
                         envoyer(futur.get())
-                    } catch (e: Exception) {
+                    } catch (e: Throwable) {
                         // fermeture en cours, ou erreur de compression : on passe
+                        // (une erreur ici ne doit jamais fermer l'application)
                     } finally {
                         placesLibres.release()
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Une image ratée ne doit pas fermer l'application : on la saute.
                 placesLibres.release() // l'image n'ira pas plus loin : on libère sa place
-                if (e !is java.util.concurrent.RejectedExecutionException) throw e // (fermeture en cours)
+                if (e is OutOfMemoryError) bitmapsLibres.clear() // rend de la mémoire au téléphone
+                if (e !is java.util.concurrent.RejectedExecutionException) { // (sinon : fermeture en cours)
+                    Log.w("Visiodroid", "Image sautée après une erreur : $e")
+                }
             }
         } finally {
             // Indispensable : rend l'image à CameraX pour recevoir la suivante.
@@ -148,20 +163,24 @@ class CameraStreamer(
      * Copie les pixels de la caméra dans un Bitmap libre (ou en crée un).
      * Si CameraX n'a pas pu redresser l'image, on la tourne ici (cas de secours).
      */
-    private fun versBitmap(image: ImageProxy): Bitmap {
+    private fun versBitmap(image: ImageProxy): Copie {
         val plan = image.planes[0]
         val largeur = image.width
         val hauteur = image.height
         val rotation = image.imageInfo.rotationDegrees
-        // Copie directe possible seulement si les lignes de pixels sont collées
-        // les unes aux autres (pas de marge en bout de ligne) et l'image droite.
-        if (rotation != 0 || image.format != PixelFormat.RGBA_8888 ||
-            plan.pixelStride != 4 || plan.rowStride != largeur * 4
-        ) {
-            val standard = image.toBitmap() // cas rare : méthode standard, plus lente
-            if (rotation == 0) return standard
+        if (!formatNote) { // une seule fois : utile pour comprendre un souci depuis le PC
+            formatNote = true
+            Log.i("Visiodroid", "Image caméra : ${largeur}x$hauteur, format ${image.format}, " +
+                    "octets par ligne ${plan.rowStride} (sans marge : ${largeur * 4}), rotation $rotation")
+        }
+        // Copie directe possible seulement si l'image est droite, en RGBA.
+        if (rotation != 0 || image.format != PixelFormat.RGBA_8888 || plan.pixelStride != 4) {
+            // Cas rare : méthode standard, plus lente. Ces Bitmaps ne vont pas
+            // dans la réserve (ils ne servent qu'une fois).
+            val standard = image.toBitmap()
+            if (rotation == 0) return Copie(standard, reutilisable = false)
             val matrice = Matrix().apply { postRotate(rotation.toFloat()) }
-            return Bitmap.createBitmap(standard, 0, 0, standard.width, standard.height, matrice, true)
+            return Copie(Bitmap.createBitmap(standard, 0, 0, standard.width, standard.height, matrice, true), reutilisable = false)
         }
         var bitmap = bitmapsLibres.poll()
         while (bitmap != null && (bitmap.width != largeur || bitmap.height != hauteur)) {
@@ -169,9 +188,38 @@ class CameraStreamer(
             bitmap = bitmapsLibres.poll()
         }
         if (bitmap == null) bitmap = Bitmap.createBitmap(largeur, hauteur, Bitmap.Config.ARGB_8888)
-        plan.buffer.rewind()
-        bitmap.copyPixelsFromBuffer(plan.buffer)
-        return bitmap
+        bitmap.copyPixelsFromBuffer(pixelsSansMarge(plan, largeur, hauteur))
+        return Copie(bitmap, reutilisable = true)
+    }
+
+    /** Tampon réutilisé par pixelsSansMarge() (thread de CameraX seulement). */
+    private var tamponLignes: ByteBuffer? = null
+
+    /**
+     * Renvoie les pixels de l'image, lignes collées les unes aux autres.
+     * Certains téléphones ajoutent une petite marge au bout de chaque ligne
+     * (selon la résolution ou la tenue) : on recopie alors les lignes sans
+     * cette marge dans un tampon réutilisé.
+     */
+    private fun pixelsSansMarge(plan: ImageProxy.PlaneProxy, largeur: Int, hauteur: Int): ByteBuffer {
+        val source = plan.buffer
+        source.rewind()
+        val octetsLigne = largeur * 4
+        if (plan.rowStride == octetsLigne) return source // déjà collées : rien à faire
+
+        val taille = octetsLigne * hauteur
+        val tampon = tamponLignes?.takeIf { it.capacity() == taille }
+            ?: ByteBuffer.allocateDirect(taille).also { tamponLignes = it }
+        tampon.clear()
+        val ligne = source.duplicate()
+        for (y in 0 until hauteur) {
+            val debut = y * plan.rowStride
+            ligne.limit(debut + octetsLigne)
+            ligne.position(debut)
+            tampon.put(ligne)
+        }
+        tampon.rewind()
+        return tampon
     }
 
     /**

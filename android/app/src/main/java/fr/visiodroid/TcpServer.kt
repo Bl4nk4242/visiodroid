@@ -62,12 +62,21 @@ class TcpServer(
             } catch (e: IOException) {
                 break // le serveur a été fermé avec arreter()
             }
-            nouveauClient.tcpNoDelay = true // envoie chaque image sans attendre
-            nouveauClient.sendBufferSize = 1 shl 20 // tampon d'envoi de 1 Mo : absorbe les à-coups du Wi-Fi
+            val nouvelleSortie = try {
+                nouveauClient.tcpNoDelay = true // envoie chaque image sans attendre
+                nouveauClient.sendBufferSize = 1 shl 20 // tampon d'envoi de 1 Mo : absorbe les à-coups du Wi-Fi
+                DataOutputStream(BufferedOutputStream(nouveauClient.getOutputStream(), 64 * 1024))
+            } catch (e: IOException) {
+                // Le PC a raccroché aussitôt (simple test du port, reconnexion
+                // interrompue…) : on l'ignore. Sans ce garde-fou, l'erreur
+                // fermerait toute l'application.
+                try { nouveauClient.close() } catch (_: IOException) {}
+                continue
+            }
             synchronized(this) {
                 fermerClient() // un seul PC à la fois
                 client = nouveauClient
-                sortie = DataOutputStream(BufferedOutputStream(nouveauClient.getOutputStream(), 64 * 1024))
+                sortie = nouvelleSortie
             }
             surChangementClient(nouveauClient.inetAddress.hostAddress)
         }

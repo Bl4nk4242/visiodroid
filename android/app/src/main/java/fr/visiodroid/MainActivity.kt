@@ -65,6 +65,10 @@ class MainActivity : ComponentActivity() {
             R.id.orientation_paysage to "paysage", R.id.orientation_portrait to "portrait",
         )
         const val FICHIER_REGLAGES = "reglages"
+        const val CLE_PLANTAGE = "dernier_plantage"
+
+        /** Vrai une fois le journal des plantages en place (une seule fois par lancement). */
+        private var journalPlantageInstalle = false
     }
 
     // Éléments de l'écran
@@ -99,6 +103,7 @@ class MainActivity : ComponentActivity() {
     private var statistiques: String? = null   // "Envoi : 1280 × 720, 30 img/s"
     private var noteFps: String? = null        // si les img/s demandées ont dû être changées
     private var messageErreur: String? = null
+    private var notePlantage: String? = null   // cause de la dernière fermeture inattendue
 
     /** Fenêtres système "Autoriser l'accès à la caméra ?" et "aux appareils à proximité ?". */
     private val demandePermission =
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installerJournalPlantage()
         setContentView(R.layout.activity_main)
 
         apercu = findViewById(R.id.apercu)
@@ -211,6 +217,34 @@ class MainActivity : ComponentActivity() {
         serveur?.arreter()
         streamer?.fermer()
         executeurAnalyse.shutdown()
+    }
+
+    // ---------------------------------------------------------------------
+    // Plantages : si l'application se ferme à cause d'une erreur, la cause
+    // est notée et affichée au lancement suivant (utile sans câble ni adb).
+    // ---------------------------------------------------------------------
+
+    private fun installerJournalPlantage() {
+        val reglages = getSharedPreferences(FICHIER_REGLAGES, MODE_PRIVATE)
+
+        // Plantage lors du lancement précédent ? On l'affiche une fois.
+        reglages.getString(CLE_PLANTAGE, null)?.let {
+            notePlantage = getString(R.string.etat_plantage, it)
+            reglages.edit().remove(CLE_PLANTAGE).apply()
+        }
+
+        if (journalPlantageInstalle) return
+        journalPlantageInstalle = true
+        val gestionnaireAndroid = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, erreur ->
+            try {
+                // L'erreur et la ligne de notre code où elle est survenue.
+                val ligne = erreur.stackTrace.firstOrNull { it.className.startsWith("fr.visiodroid") }
+                val texte = if (ligne != null) "$erreur\n(${ligne.fileName}:${ligne.lineNumber})" else erreur.toString()
+                reglages.edit().putString(CLE_PLANTAGE, texte).commit() // commit : écrit tout de suite
+            } catch (_: Throwable) {}
+            gestionnaireAndroid?.uncaughtException(thread, erreur) // puis Android ferme l'app comme d'habitude
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -434,6 +468,7 @@ class MainActivity : ComponentActivity() {
         serveur = nouveauServeur
         enDiffusion = true
         statistiques = null
+        notePlantage = null // message vu : on le retire
         // Garde l'écran allumé pendant la diffusion.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         lierCamera()
@@ -490,7 +525,9 @@ class MainActivity : ComponentActivity() {
                 if (statistiques != null) connexion + "\n" + statistiques else connexion
             }
         }
-        texteEtat.text = if (noteFps != null && messageErreur == null) etat + "\n" + noteFps else etat
+        var texte = if (noteFps != null && messageErreur == null) etat + "\n" + noteFps else etat
+        notePlantage?.let { texte = it + "\n\n" + texte }
+        texteEtat.text = texte
 
         val ipWifi = adresseIpLocale()
         val ligneWifi = if (ipWifi != null) getString(R.string.adresse_wifi, "$ipWifi:$PORT")
