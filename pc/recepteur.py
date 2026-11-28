@@ -1,8 +1,8 @@
 """Réception des images envoyées par le téléphone (voir docs/protocole.md).
 
 Le téléphone est le serveur, le PC se connecte à lui. Il commence par un
-en-tête de 8 octets : « VSD2 » puis le format (0 = JPEG, 1 = H.264) et 3 octets
-réservés. Ensuite, chaque image arrive sous la forme :
+en-tête de 8 octets : « VSD2 », le format (0 = JPEG, 1 = H.264), la rotation à
+appliquer (en quarts de tour) et 2 octets réservés. Ensuite, chaque image arrive sous la forme :
     [taille sur 4 octets, big-endian] [image JPEG, ou morceau de vidéo H.264]
 Une ancienne app (protocole 1) n'envoie pas d'en-tête : c'est alors du JPEG.
 """
@@ -35,6 +35,7 @@ class Recepteur:
         self.delai = delai
         self.socket = None
         self.format = "jpeg"          # format des images, lu dans l'en-tête
+        self.quarts_de_tour = 0       # rotation à appliquer aux images (sens horaire)
         self._taille_en_attente = None
 
     def connecter(self):
@@ -64,7 +65,9 @@ class Recepteur:
         # En-tête : quel format le téléphone va-t-il envoyer ?
         debut = self._lire_exactement(4)
         if debut == MAGIE:
-            code = self._lire_exactement(4)[0]
+            suite = self._lire_exactement(4)
+            code = suite[0]
+            self.quarts_de_tour = suite[1] % 4  # 60 img/s : images à redresser par le PC
             if code not in FORMATS:
                 raise ErreurConnexion(
                     f"Le téléphone envoie un format inconnu ({code}) : mets à jour le programme PC."
@@ -73,6 +76,7 @@ class Recepteur:
         else:
             # Ancienne app, sans en-tête : ces 4 octets sont déjà la taille de la 1re image JPEG.
             self.format = "jpeg"
+            self.quarts_de_tour = 0
             (self._taille_en_attente,) = struct.unpack(">I", debut)
 
     def lire_image(self):

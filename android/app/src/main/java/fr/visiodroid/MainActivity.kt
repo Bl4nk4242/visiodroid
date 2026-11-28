@@ -5,12 +5,17 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.content.pm.PackageManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Range
 import android.util.Size
+import android.view.Surface
+import android.view.TextureView
+import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -19,6 +24,8 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.camera2.interop.Camera2CameraInfo
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -74,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
     // Éléments de l'écran
     private lateinit var apercu: PreviewView
+    private lateinit var apercuRapide: TextureView
     private lateinit var groupeCamera: RadioGroup
     private lateinit var groupeResolution: RadioGroup
     private lateinit var groupeFps: RadioGroup
@@ -92,6 +100,8 @@ class MainActivity : ComponentActivity() {
     private var serveur: TcpServer? = null
     private var decouverte: Decouverte? = null // répond au PC qui cherche le téléphone
     private var streamer: Diffuseur? = null // compresse et envoie les images (JPEG ou H.264)
+    private var cameraRapide: CameraRapide? = null // à 60 img/s, remplace CameraX pendant la diffusion
+    private var relancerCameraRapide = false // la caméra rapide a été arrêtée en quittant l'écran
 
     // Ce que permet la caméra choisie
     private var aCameraAvant = true
@@ -121,6 +131,7 @@ class MainActivity : ComponentActivity() {
         setContentView(R.layout.activity_main)
 
         apercu = findViewById(R.id.apercu)
+        apercuRapide = findViewById(R.id.apercu_rapide)
         groupeCamera = findViewById(R.id.groupe_camera)
         groupeResolution = findViewById(R.id.groupe_resolution)
         groupeFps = findViewById(R.id.groupe_fps)
@@ -152,7 +163,7 @@ class MainActivity : ComponentActivity() {
                 if (miseAJourEnCours) return@setOnCheckedChangeListener // changement automatique : ni enregistré ni relancé
                 enregistrerReglages()
                 when (groupe) {
-                    groupeQualite, groupeFormat -> {} // utilisés seulement au démarrage de la diffusion
+                    groupeQualite -> {} // utilisée seulement au démarrage de la diffusion
                     groupeOrientation -> appliquerOrientation() // la caméra sera relancée une fois l'écran tourné
                     else -> {
                         noteFps = null
@@ -197,14 +208,15 @@ class MainActivity : ComponentActivity() {
     private fun appliquerDisposition() {
         val portrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         val racine = findViewById<LinearLayout>(R.id.racine)
+        val zoneApercu = findViewById<View>(R.id.zone_apercu)
         val plein = LinearLayout.LayoutParams.MATCH_PARENT
         if (portrait) {
             racine.orientation = LinearLayout.VERTICAL
-            apercu.layoutParams = LinearLayout.LayoutParams(plein, 0, 1.2f)
+            zoneApercu.layoutParams = LinearLayout.LayoutParams(plein, 0, 1.2f)
             panneau.layoutParams = LinearLayout.LayoutParams(plein, 0, 1f)
         } else {
             racine.orientation = LinearLayout.HORIZONTAL
-            apercu.layoutParams = LinearLayout.LayoutParams(0, plein, 1f)
+            zoneApercu.layoutParams = LinearLayout.LayoutParams(0, plein, 1f)
             panneau.layoutParams = LinearLayout.LayoutParams((280 * resources.displayMetrics.density).toInt(), plein)
         }
     }
@@ -213,7 +225,21 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Au retour des réglages Android, la permission a peut-être été donnée.
         if (permissionCameraAccordee()) demarrerCamera()
+        if (relancerCameraRapide) {
+            relancerCameraRapide = false
+            lierCamera()
+        }
         rafraichirEcran() // l'adresse IP a pu changer (autre Wi-Fi)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // CameraX s'arrête tout seul quand l'app passe en arrière-plan, pas la caméra rapide.
+        cameraRapide?.let {
+            it.fermer()
+            cameraRapide = null
+            relancerCameraRapide = true
+        }
     }
 
     override fun onDestroy() {
@@ -221,6 +247,7 @@ class MainActivity : ComponentActivity() {
         serveur?.arreter()
         decouverte?.arreter()
         streamer?.fermer()
+        cameraRapide?.fermer()
         executeurAnalyse.shutdown()
     }
 
@@ -373,31 +400,43 @@ class MainActivity : ComponentActivity() {
             emptyList()
         }
         fpsDisponibles = if (plagesCamera.isEmpty()) {
-            BOUTONS_FPS.values.toSet() // caméra muette sur ses capacités : on laisse tout choisir
+            setOf(15, 30) // caméra muette sur ses capacités : on laisse choisir les valeurs courantes
         } else {
             BOUTONS_FPS.values.filter { plagePourFps(plagesCamera, it) != null }.toSet()
         }
+
+        // 60 img/s : seulement par le mode « haute vitesse » de la caméra, et en H.264.
+        val rapide = reglageRapide(selecteur)
+        val note60 = rapide != null && 60 !in fpsDisponibles && formatChoisi() != TcpServer.FORMAT_H264
+        if (rapide != null && formatChoisi() == TcpServer.FORMAT_H264) fpsDisponibles = fpsDisponibles + 60
         val plage = plageFpsChoisie(plagesCamera)
+        if (note60 && noteFps != null) noteFps = getString(R.string.etat_60_h264)
 
         fournisseur.unbindAll()
         streamer?.fermer() // l'ancien streamer et ses threads ne servent plus
         streamer = null
+        cameraRapide?.fermer()
+        cameraRapide = null
+
+        val srv = serveur
+        val diffusionRapide = enDiffusion && srv != null && rapide != null &&
+            BOUTONS_FPS[groupeFps.checkedRadioButtonId] == 60 && 60 in fpsDisponibles
+        apercu.visibility = if (diffusionRapide) View.GONE else View.VISIBLE
+        apercuRapide.visibility = if (diffusionRapide) View.VISIBLE else View.GONE
+        srv?.quartsDeTour = if (diffusionRapide) rapide!!.quartsDeTour else 0
+        if (diffusionRapide) {
+            demarrerCameraRapide(srv!!, rapide!!)
+            rafraichirEcran()
+            return
+        }
+
         try {
-            val srv = serveur
             val casUtilisation = if (enDiffusion && srv != null) {
-                val surStatistiques = { largeur: Int, hauteur: Int, imagesParSeconde: Int ->
-                    runOnUiThread {
-                        statistiques = getString(R.string.etat_envoi, largeur, hauteur, imagesParSeconde)
-                        rafraichirEcran()
-                    }
-                }
                 val nouveauStreamer: Diffuseur = if (formatChoisi() == TcpServer.FORMAT_H264) {
-                    // Qualité : 0 = basse, 1 = normale, 2 = haute ; cadence : celle demandée à la caméra.
-                    val niveau = listOf(R.id.qualite_basse, R.id.qualite_normale, R.id.qualite_haute)
-                        .indexOf(groupeQualite.checkedRadioButtonId).coerceAtLeast(0)
-                    EncodeurH264(srv, niveau, plage?.upper ?: 30, surStatistiques)
+                    // Cadence : celle demandée à la caméra.
+                    EncodeurH264(srv, niveauQualite(), plage?.upper ?: 30, ::afficherStatistiques)
                 } else {
-                    CameraStreamer(srv, BOUTONS_QUALITE[groupeQualite.checkedRadioButtonId] ?: 80, surStatistiques)
+                    CameraStreamer(srv, BOUTONS_QUALITE[groupeQualite.checkedRadioButtonId] ?: 80, ::afficherStatistiques)
                 }
                 streamer = nouveauStreamer
                 analyse.setAnalyzer(executeurAnalyse, nouveauStreamer)
@@ -414,6 +453,76 @@ class MainActivity : ComponentActivity() {
             messageErreur = getString(R.string.etat_erreur_camera, e.message)
         }
         rafraichirEcran()
+    }
+
+    /** Réglages de la caméra « haute vitesse » (60 img/s). */
+    private class ReglageRapide(
+        val idCamera: String,
+        val taille: Size,
+        val plages: List<Range<Int>>,
+        val rotationEcran: Int,
+        val quartsDeTour: Int,
+    )
+
+    /**
+     * La caméra choisie sait-elle filmer à 60 img/s (au moins) à la résolution
+     * choisie, en mode haute vitesse ? Renvoie ses réglages, ou null.
+     */
+    @androidx.annotation.OptIn(ExperimentalCamera2Interop::class)
+    private fun reglageRapide(selecteur: CameraSelector): ReglageRapide? = try {
+        val id = Camera2CameraInfo.from(fournisseurCamera!!.getCameraInfo(selecteur)).cameraId
+        val caracteristiques = (getSystemService(CAMERA_SERVICE) as CameraManager).getCameraCharacteristics(id)
+        val hauteur = when (groupeResolution.checkedRadioButtonId) {
+            R.id.res_480 -> 480
+            R.id.res_1080 -> 1080
+            else -> 720
+        }
+        val taille = CameraRapide.tailleRapide(caracteristiques, hauteur)
+        val plages = taille?.let { CameraRapide.plagesPour(caracteristiques, it, 60) }.orEmpty()
+        if (taille == null || plages.isEmpty()) {
+            null
+        } else {
+            val rotationEcran = when (ContextCompat.getDisplayOrDefault(this).rotation) {
+                Surface.ROTATION_90 -> 90
+                Surface.ROTATION_180 -> 180
+                Surface.ROTATION_270 -> 270
+                else -> 0
+            }
+            ReglageRapide(id, taille, plages, rotationEcran, CameraRapide.quartsDeTour(caracteristiques, rotationEcran))
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Diffusion à 60 img/s : la caméra rapide remplace CameraX. */
+    private fun demarrerCameraRapide(srv: TcpServer, reglage: ReglageRapide) {
+        val encodeur = EncodeurH264(srv, niveauQualite(), 60, ::afficherStatistiques)
+        val camera = CameraRapide(
+            this, reglage.idCamera, reglage.taille, reglage.plages, reglage.rotationEcran,
+            apercuRapide, encodeur, 60,
+        ) { raison ->
+            runOnUiThread {
+                messageErreur = getString(R.string.etat_erreur_rapide, raison)
+                rafraichirEcran()
+            }
+        }
+        encodeur.surTropDImages = camera::passerAuRelais
+        cameraRapide = camera
+        messageErreur = null
+        camera.demarrer()
+    }
+
+    /** Qualité choisie : 0 = basse, 1 = normale, 2 = haute. */
+    private fun niveauQualite(): Int =
+        listOf(R.id.qualite_basse, R.id.qualite_normale, R.id.qualite_haute)
+            .indexOf(groupeQualite.checkedRadioButtonId).coerceAtLeast(0)
+
+    /** Appelé par l'encodeur environ chaque seconde (depuis un thread secondaire). */
+    private fun afficherStatistiques(largeur: Int, hauteur: Int, imagesParSeconde: Int) {
+        runOnUiThread {
+            statistiques = getString(R.string.etat_envoi, largeur, hauteur, imagesParSeconde)
+            rafraichirEcran()
+        }
     }
 
     /**

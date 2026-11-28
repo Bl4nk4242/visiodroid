@@ -14,7 +14,7 @@
 # (git clone / git pull) sur la machine CachyOS.
 
 pkgname=visiodroid
-pkgver=0.7.0
+pkgver=0.8.0
 pkgrel=1
 pkgdesc="Utilise la caméra d'un smartphone Android comme webcam (programme PC)"
 arch=('x86_64')

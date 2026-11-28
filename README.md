@@ -236,9 +236,18 @@ envoyés. Tes choix sont **retenus** pour le prochain lancement.
 > aussi ; sinon l'image est affichée avec de larges bandes noires.
 
 > Les choix grisés ne sont pas possibles avec cette caméra et cette
-> résolution (le 60 img/s n'existe souvent qu'en 720p ou moins). Le débit
-> réel peut être plus bas que demandé si le Wi-Fi est lent ou la pièce
-> sombre.
+> résolution. Le débit réel peut être plus bas que demandé si le Wi-Fi est
+> lent ou la pièce sombre.
+
+> **60 img/s** : la plupart des téléphones plafonnent à 30 img/s en temps
+> normal. Pour le 60, l'app utilise le mode « haute vitesse » de la caméra
+> (celui des ralentis) : il n'existe qu'en **H.264**, et pas à toutes les
+> résolutions ni avec toutes les caméras (ex. Mi 10T : 720p et 1080p avec la
+> caméra arrière, 720p avec l'avant). Dans ce mode, le capteur prend moins de
+> lumière par image : l'image est **plus sombre dans une pièce peu éclairée**.
+> Le soir, le 30 img/s donne souvent une plus belle image. Pense aussi à
+> choisir **60** dans « Images/s » sur le PC. Il faut un programme PC à jour
+> (sinon l'image arrive couchée sur le côté en mode portrait).
 
 Sur le PC, lance le programme **avec la même résolution que dans l'app**
 (par défaut 720p). Ensuite, dans Teams, Discord, Zoom ou le navigateur,
@@ -363,6 +372,8 @@ bandes noires si besoin.
 | La webcam n'apparaît pas dans Chrome / Zoom (Linux) | Recharge le module avec `exclusive_caps=1` : `sudo modprobe -r v4l2loopback` puis la commande `modprobe` ci-dessus. |
 | « Aucun téléphone détecté en USB » | Câble de données (pas seulement de charge) ? Débogage USB activé et autorisé sur le téléphone ? |
 | Image saccadée en Wi-Fi | Choisis 480p ou 720p, rapproche-toi de la box, ou passe en USB. |
-| 60 img/s grisé | La caméra ne le permet pas à cette résolution : essaie 720p, ou l'autre caméra. |
+| 60 img/s grisé | Choisis le format H.264. Sinon, la caméra ne le permet pas à cette résolution : essaie 720p, ou l'autre caméra. |
+| Image sombre à 60 img/s | Normal dans une pièce peu éclairée (voir « 60 img/s » plus haut) : allume la lumière ou repasse à 30 img/s. |
+| Image couchée sur le côté à 60 img/s | Le programme PC est trop ancien : mets-le à jour. |
 
 Le fonctionnement technique est décrit dans [docs/protocole.md](docs/protocole.md).

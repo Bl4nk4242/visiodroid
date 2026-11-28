@@ -51,6 +51,14 @@ class TcpServer(
         private set
 
     /**
+     * Quarts de tour (dans le sens des aiguilles d'une montre, 0 à 3) que le
+     * PC doit appliquer aux images pour les redresser. 0 sauf en 60 img/s :
+     * la vidéo sort alors de la caméra sans être tournée (voir CameraRapide).
+     * Envoyé dans l'en-tête : à régler avant que le PC se connecte.
+     */
+    @Volatile var quartsDeTour = 0
+
+    /**
      * Ouvre le port et commence à attendre le PC (en arrière-plan).
      * @throws IOException si le port est déjà utilisé.
      */
@@ -84,9 +92,9 @@ class TcpServer(
                 nouveauClient.tcpNoDelay = true // envoie chaque image sans attendre
                 nouveauClient.sendBufferSize = 1 shl 20 // tampon d'envoi de 1 Mo : absorbe les à-coups du Wi-Fi
                 DataOutputStream(BufferedOutputStream(nouveauClient.getOutputStream(), 64 * 1024)).apply {
-                    // En-tête : « VSD2 », le format, puis 3 octets réservés (à zéro).
+                    // En-tête : « VSD2 », le format, la rotation, puis 2 octets réservés (à zéro).
                     write(MAGIE)
-                    write(byteArrayOf(format.toByte(), 0, 0, 0))
+                    write(byteArrayOf(format.toByte(), quartsDeTour.toByte(), 0, 0))
                     flush()
                 }
             } catch (e: IOException) {

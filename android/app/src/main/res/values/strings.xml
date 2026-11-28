@@ -42,6 +42,8 @@
     <string name="etat_fps_ajuste">%1$d img/s non disponible avec cette caméra : %2$d img/s choisi.</string>
     <string name="etat_port_occupe">Impossible d\'ouvrir le port %1$d (déjà utilisé ?). Redémarre l\'app.</string>
     <string name="etat_erreur_camera">Erreur caméra : %1$s</string>
+    <string name="etat_erreur_rapide">Le 60 img/s n\'a pas pu démarrer (%1$s). Choisis 30 img/s.</string>
+    <string name="etat_60_h264">Le 60 img/s n\'existe qu\'en H.264.</string>
     <string name="etat_plantage">⚠ La dernière fois, Visiodroid s\'est fermé à cause de cette erreur :\n%1$s</string>
 
     <string name="adresse_wifi">Wi-Fi : %1$s</string>

@@ -2,7 +2,8 @@
 
 Ce document décrit comment le téléphone envoie les images au PC. La
 version 2 (app 0.8) ajoute un en-tête qui annonce le format : images JPEG
-ou vidéo H.264.
+ou vidéo H.264. Depuis l'app 0.9, il annonce aussi la rotation à appliquer
+(60 img/s).
 
 ## Rôles
 
@@ -25,8 +26,8 @@ puis une suite de morceaux :
 
 ```
 ┌──────┬────────┬──────────────┐
-│ VSD2 │ format │ 3 octets à 0 │                       en-tête (8 octets)
-├──────┴────────┴──────────────┴───────────────────┐
+│ VSD2 │ format │ rotation │ 2 octets à 0 │             en-tête (8 octets)
+├──────┴────────┴──────────┴──────────────┴────────┐
 │ taille (4 octets)    │ données (taille octets)   │   morceau 1
 ├──────────────────────┼───────────────────────────┤
 │ taille (4 octets)    │ données (taille octets)   │   morceau 2
@@ -38,7 +39,8 @@ puis une suite de morceaux :
 |---------|---------------|-------------|
 | `VSD2`  | 4 octets      | Les caractères ASCII `V S D 2` : « Visiodroid, protocole 2 ». |
 | format  | 1 octet       | `0` = images **JPEG**, `1` = vidéo **H.264**. |
-| réservé | 3 octets      | À zéro (pour plus tard). |
+| rotation | 1 octet      | Quarts de tour, dans le sens des aiguilles d'une montre (0 à 3), que le PC doit appliquer à chaque image pour la redresser. `0` sauf à 60 img/s (voir plus bas). Ancienne app : toujours `0`. |
+| réservé | 2 octets      | À zéro (pour plus tard). |
 | taille  | 4 octets      | Entier non signé, **big-endian** (octet de poids fort en premier) : nombre d'octets qui suivent. Toujours > 0. |
 | données | `taille` octets | **JPEG** : une image complète (commence par `FF D8`, finit par `FF D9`). **H.264** : une image compressée au format « Annex B » (découpée par des codes de départ `00 00 00 01`). |
 
@@ -64,7 +66,7 @@ app : il lit `VSD2` comme une taille de 1 448 297 522 octets et refuse.)
 
 ### Détails
 
-- Les images sont **déjà redressées** (le haut de l'image est en haut), en
+- Les images sont **déjà redressées** (sauf à 60 img/s : voir ci-dessous) : le haut de l'image est en haut, en
   **paysage** (ex. 1280×720) ou en **portrait** (ex. 720×1280) selon la
   « Tenue du téléphone » choisie dans l'app. Elles ne sont **pas mises en
   miroir**, même avec la caméra avant.
@@ -82,6 +84,33 @@ app : il lit `VSD2` comme une taille de 1 448 297 522 octets et refuse.)
   ou Haute (92).
 - Le PC considère qu'un morceau de plus de 20 Mo, ou de taille 0, indique des
   données corrompues et ferme la connexion.
+
+### 60 images/s
+
+La plupart des téléphones plafonnent à 30 img/s en mode normal. Pour le 60,
+l'app passe la caméra en mode « haute vitesse » (Camera2,
+`createCaptureSession` avec `SESSION_HIGH_SPEED`), seulement en H.264 :
+
+- Le capteur filme à cadence fixe (ex. 120 img/s), ou de 60 à 120 img/s si
+  la caméra le propose (plus de lumière par image). L'app essaie d'abord
+  cette plage variable, puis la cadence fixe si la caméra la refuse.
+- La caméra dessine directement dans l'encodeur vidéo, qui jette les images
+  en trop (`KEY_MAX_FPS_TO_ENCODER` = 60, Android 10 ou plus). Certains
+  encodeurs ignorent cette consigne (Redmi : 120 img/s) : l'app le détecte
+  en 2 s et intercale alors un relais (`ImageReader` → `ImageWriter`, sans
+  copie) qui ne transmet qu'une image sur deux, avec un encodeur neuf (celui
+  du Redmi refuse toute image une fois lâché par la caméra). Pas d'office,
+  car la caméra du Mi 10T se bloque avec ce relais.
+- Les images sortent du capteur **sans être tournées** : l'octet `rotation`
+  de l'en-tête dit au PC comment les redresser (ex. `1` en portrait avec la
+  caméra arrière : une image 1280×720 devient 720×1280). Elles ne sont pas
+  mises en miroir, comme à 30 img/s.
+- Dans ce mode, le temps de pose est court (au plus 1/120 s) : l'image est
+  plus sombre dans une pièce peu éclairée. L'exposition automatique de
+  certains téléphones (Mi 10T) se contente alors d'une image très sombre :
+  l'app mesure deux fois par seconde la clarté de l'aperçu et ajuste la
+  correction d'exposition (`CONTROL_AE_EXPOSURE_COMPENSATION`) pour viser une
+  clarté normale, dans la limite de la sensibilité du capteur.
 
 ## Découverte automatique (Wi-Fi)
 
@@ -115,8 +144,6 @@ Wi-Fi d'ignorer ces messages pour économiser la batterie.
 
 ## Pistes pour la suite
 
-- Le 60 img/s : demande une session caméra « haute vitesse », qui n'alimente
-  que l'encodeur vidéo (pas l'analyse d'images utilisée aujourd'hui).
 - La vidéo H.265 (format `2`) : environ 30 % de données en moins, mais plus
   lourde à décoder pour le PC.
 - Un canal retour PC → téléphone pour régler la caméra à distance (zoom,

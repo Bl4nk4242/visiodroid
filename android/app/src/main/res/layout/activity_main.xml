@@ -11,11 +11,25 @@
     android:orientation="horizontal">
 
     <!-- Aperçu de ce que filme la caméra. -->
-    <androidx.camera.view.PreviewView
-        android:id="@+id/apercu"
+    <FrameLayout
+        android:id="@+id/zone_apercu"
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1" />
+        android:layout_weight="1">
+
+        <!-- Aperçu habituel (CameraX). -->
+        <androidx.camera.view.PreviewView
+            android:id="@+id/apercu"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Aperçu pendant une diffusion à 60 img/s (caméra « haute vitesse »). -->
+        <TextureView
+            android:id="@+id/apercu_rapide"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+    </FrameLayout>
 
     <!-- Panneau de réglages (défilable si l'écran est petit). -->
     <ScrollView

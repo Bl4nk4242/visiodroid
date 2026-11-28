@@ -167,7 +167,7 @@ class Moteur:
                         break
                     self._recepteur.connecter()
                     connecte = True
-                    decodeur = creer_decodeur(self._recepteur.format)
+                    decodeur = creer_decodeur(self._recepteur.format, self._recepteur.quarts_de_tour)
                     self._changer_etat(CONNECTE)
                     origine = "" if r.usb else f" à {ip}"
                     self._message(f"Connecté{origine} ({decodeur.nom}) ! Le flux du téléphone est envoyé.")
