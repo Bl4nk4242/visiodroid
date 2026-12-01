@@ -34,6 +34,10 @@ if ($LASTEXITCODE -ne 0) { Write-Error "La fabrication du programme a echoue (vo
 Get-ChildItem (Join-Path $dossierPc 'dist\Visiodroid\_internal\cv2') -Filter 'opencv_videoio_ffmpeg*.dll' |
     Remove-Item
 
+# Licence de Visiodroid (GPL) et liste des composants tiers, a joindre au programme.
+Copy-Item (Join-Path $dossierPc '..\LICENSE') (Join-Path $dossierPc 'dist\Visiodroid\LICENSE.txt')
+Copy-Item (Join-Path $dossierPc '..\LICENCES-TIERCES.md') (Join-Path $dossierPc 'dist\Visiodroid\LICENCES-TIERCES.md')
+
 Write-Host "3/3 Archive a partager..."
 $archive = Join-Path $dossierPc 'dist\Visiodroid-windows.zip'
 if (Test-Path $archive) { Remove-Item $archive }

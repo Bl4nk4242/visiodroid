@@ -379,3 +379,19 @@ bandes noires si besoin.
 | Image couchée sur le côté à 60 img/s | Le programme PC est trop ancien : mets-le à jour. |
 
 Le fonctionnement technique est décrit dans [docs/protocole.md](docs/protocole.md).
+
+## Licence
+
+Visiodroid — Copyright (C) 2026 Bl4nk_
+
+Visiodroid est un logiciel libre : tu peux le redistribuer et le modifier
+selon les termes de la **GNU General Public License**, version 2 ou (à ton
+choix) toute version ultérieure, telle que publiée par la Free Software
+Foundation. En résumé : chacun peut utiliser, copier, modifier et partager
+Visiodroid, à condition que les versions partagées restent libres, avec leur
+code source.
+
+Visiodroid est fourni **sans aucune garantie**. Le texte complet de la
+licence est dans [LICENSE](LICENSE). Les composants utilisés par Visiodroid
+(pyvirtualcam, FFmpeg, OpenCV, CameraX…) et leurs licences sont listés dans
+[LICENCES-TIERCES.md](LICENCES-TIERCES.md).

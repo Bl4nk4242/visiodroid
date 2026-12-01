@@ -18,7 +18,7 @@ pkgver=0.8.0
 pkgrel=1
 pkgdesc="Utilise la caméra d'un smartphone Android comme webcam (programme PC)"
 arch=('x86_64')
-license=('unknown')
+license=('GPL-2.0-or-later')
 depends=(
     'python'
     'python-numpy'
@@ -65,6 +65,7 @@ FIN
     install -Dm644 "$dossier_pc/visiodroid.png" "$dossier_lib/visiodroid.png"
     install -Dm644 "$dossier_pc/visiodroid.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/visiodroid.png"
     install -Dm644 "$startdir/visiodroid.desktop" "$pkgdir/usr/share/applications/visiodroid.desktop"
+    install -Dm644 "$dossier_pc/../LICENCES-TIERCES.md" "$pkgdir/usr/share/licenses/$pkgname/LICENCES-TIERCES.md"
 
     # Webcam virtuelle « Visiodroid » (/dev/video10) créée à chaque démarrage du PC
     install -Dm644 "$startdir/visiodroid-modprobe.conf"     "$pkgdir/usr/lib/modprobe.d/visiodroid.conf"
