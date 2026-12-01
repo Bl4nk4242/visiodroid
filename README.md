@@ -370,6 +370,7 @@ bandes noires si besoin.
 | « Caméra virtuelle introuvable » (Windows) | Installe OBS Studio. S'il est installé : ouvre-le une fois, clique « Démarrer la caméra virtuelle » puis « Arrêter », et ferme-le. |
 | « La caméra virtuelle d'OBS est déjà utilisée » | La caméra virtuelle est déjà démarrée dans OBS : arrête-la, ou ferme OBS. |
 | « Caméra virtuelle introuvable » (Linux) | Charge le module v4l2loopback (voir plus haut). |
+| Webcam virtuelle absente après une mise à jour de CachyOS | Le module v4l2loopback n'a pas été reconstruit pour le nouveau noyau. Finis la mise à jour (`sudo pacman -Syu`), vérifie que les en-têtes du noyau sont installés (`sudo pacman -S --needed linux-cachyos-headers`), puis redémarre l'ordinateur. |
 | La webcam n'apparaît pas dans Chrome / Zoom (Linux) | Recharge le module avec `exclusive_caps=1` : `sudo modprobe -r v4l2loopback` puis la commande `modprobe` ci-dessus. |
 | « Aucun téléphone détecté en USB » | Câble de données (pas seulement de charge) ? Débogage USB activé et autorisé sur le téléphone ? |
 | Image saccadée en Wi-Fi | Choisis 480p ou 720p, rapproche-toi de la box, ou passe en USB. |
