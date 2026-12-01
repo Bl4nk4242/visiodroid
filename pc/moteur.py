@@ -28,6 +28,8 @@ from liaison_usb import relier_port, trouver_adb
 PORT_PAR_DEFAUT = 4747
 IP_AUTOMATIQUE = "auto"         # valeur de Reglages.ip pour chercher le téléphone tout seul
 PAUSE_AVANT_NOUVEL_ESSAI = 2.0  # secondes
+# Où envoyer le son du téléphone : noms des réglages (Reglages.ecouter, Reglages.micro_virtuel).
+SORTIES_SON = ("micro_virtuel", "ecouter")
 APERCU_MAX_PAR_SECONDE = 10     # images d'aperçu fournies à l'interface
 
 # Tailles de webcam proposées (largeur, hauteur)
@@ -62,6 +64,9 @@ class Reglages:
     # Jouer le son du téléphone (s'il en envoie) sur les haut-parleurs du PC.
     # Modifiable pendant la diffusion.
     ecouter: bool = False
+    # Envoyer le son du téléphone dans le micro virtuel (Windows : VB-CABLE).
+    # Modifiable pendant la diffusion.
+    micro_virtuel: bool = False
 
     @property
     def usb(self):
@@ -103,8 +108,7 @@ class Moteur:
         self.compteur = CompteurImages()
         self.etat = ARRETE
         self.frequence_son = 0      # fréquence du son reçu du téléphone (0 = pas de son)
-        self._ecoute = None         # LecteurSon : le son joué sur les haut-parleurs
-        self._erreur_ecoute = None  # dernier problème de sortie audio (affiché une fois)
+        self._sorties_son = {}      # sorties son ouvertes : {"ecouter" ou "micro_virtuel": LecteurSon}
 
     # --- Commandes (utilisables depuis un autre thread) -------------------
 
@@ -279,38 +283,70 @@ class Moteur:
 
     def _annoncer_son(self):
         """Dit, à la connexion, si le téléphone envoie du son et où il va."""
+        r = self.reglages
         if self.frequence_son:
-            ou = "écouté sur le PC" if self.reglages.ecouter else \
-                 "coche « Écouter le son sur le PC » pour l'entendre"
+            destinations = []
+            if r.micro_virtuel:
+                destinations.append("envoyé dans le micro virtuel")
+            if r.ecouter:
+                destinations.append("écouté sur le PC")
+            ou = " et ".join(destinations) or "coche « Micro virtuel » ou « Écouter » pour l'utiliser"
             self._message(f"Son du téléphone reçu ({self.frequence_son / 1000:g} kHz) : {ou}.")
-        elif self.reglages.ecouter:
+        elif r.ecouter or r.micro_virtuel:
             self._message("Le téléphone n'envoie pas de son : coche « Envoyer le son » dans l'app "
                           "(avant d'appuyer sur Démarrer).")
 
     def _recevoir_son(self, donnees):
-        """Un morceau de son est arrivé (thread du moteur) : on le joue si demandé."""
-        if not self.reglages.ecouter:
-            self._fermer_ecoute()
-            return
-        if self._ecoute is None:
-            from son import ErreurSon, LecteurSon
-            try:
-                self._ecoute = LecteurSon(self.frequence_son)
-            except ErreurSon as erreur:
-                # Une seule fois : on désactive l'écoute plutôt que de réessayer sans cesse.
-                if str(erreur) != self._erreur_ecoute:
-                    self._message(f"Son : {erreur}")
-                    self._erreur_ecoute = str(erreur)
-                self.reglages.ecouter = False
-                return
-            self._erreur_ecoute = None
-            self._message(f"Son joué sur « {self._ecoute.nom} ».")
-        self._ecoute.ajouter(donnees)
+        """Un morceau de son est arrivé (thread du moteur) : on le joue là où c'est demandé."""
+        for sortie in SORTIES_SON:
+            if not getattr(self.reglages, sortie):
+                self._fermer_sortie_son(sortie)
+                continue
+            lecteur = self._sorties_son.get(sortie)
+            if lecteur is None:
+                lecteur = self._ouvrir_sortie_son(sortie)
+                if lecteur is None:
+                    # Une seule tentative : la case est décochée plutôt que de réessayer sans cesse.
+                    setattr(self.reglages, sortie, False)
+                    continue
+            lecteur.ajouter(donnees)
+
+    def _ouvrir_sortie_son(self, sortie):
+        """Ouvre une sortie son (haut-parleurs ou micro virtuel) ; None en cas de problème."""
+        from son import ErreurSon, LecteurSon, MICRO_VB_CABLE, trouver_vb_cable
+        try:
+            if sortie == "ecouter":
+                appareil = None  # la sortie audio par défaut de l'ordinateur
+            elif sys.platform == "win32":
+                appareil = trouver_vb_cable()
+                if appareil is None:
+                    raise ErreurSon(
+                        "VB-CABLE n'est pas installé : impossible d'envoyer le son dans le micro virtuel.\n"
+                        "  Installe-le (bouton « Télécharger VB-CABLE » ou https://vb-audio.com/Cable/), "
+                        "redémarre l'ordinateur, puis relance Visiodroid.")
+            else:
+                raise ErreurSon("Le micro virtuel n'est pas encore disponible sous Linux.")
+            lecteur = LecteurSon(self.frequence_son, appareil)
+        except ErreurSon as erreur:
+            self._message(f"Son : {erreur}")
+            return None
+        if sortie == "ecouter":
+            self._message(f"Son joué sur « {lecteur.nom} ».")
+        else:
+            self._message(f"Son envoyé dans le micro virtuel : dans l'application de visio, "
+                          f"choisis le micro « {MICRO_VB_CABLE} ».")
+        self._sorties_son[sortie] = lecteur
+        return lecteur
+
+    def _fermer_sortie_son(self, sortie):
+        lecteur = self._sorties_son.pop(sortie, None)
+        if lecteur is not None:
+            lecteur.fermer()
 
     def _fermer_ecoute(self):
-        if self._ecoute is not None:
-            self._ecoute.fermer()
-            self._ecoute = None
+        """Ferme toutes les sorties son (fin de connexion)."""
+        for sortie in list(self._sorties_son):
+            self._fermer_sortie_son(sortie)
 
     def _patienter(self, sorties, attente):
         """Montre l'image d'attente avant le prochain essai (en restant réactif à l'arrêt)."""

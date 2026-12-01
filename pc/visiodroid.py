@@ -103,6 +103,12 @@ def lire_arguments():
         help="joue le son du téléphone sur les haut-parleurs du PC "
              "(avec « Envoyer le son » coché dans l'app)",
     )
+    analyseur.add_argument(
+        "--micro-virtuel",
+        action="store_true",
+        help="Windows : envoie le son du téléphone dans le micro virtuel VB-CABLE "
+             "(à choisir sous le nom « CABLE Output » dans l'application de visio)",
+    )
     return analyseur.parse_args()
 
 
@@ -119,6 +125,7 @@ def main():
         peripherique=arguments.peripherique,
         camera_windows=arguments.camera,
         ecouter=arguments.ecouter,
+        micro_virtuel=arguments.micro_virtuel,
     )
     moteur = Moteur(reglages, sur_message=lambda texte: print(texte, flush=True))
 

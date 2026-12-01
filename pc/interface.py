@@ -15,6 +15,7 @@ import socket
 import sys
 import threading
 import tkinter as tk
+import webbrowser
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
@@ -92,6 +93,7 @@ REGLAGES_PAR_DEFAUT = {
     "peripherique": "/dev/video10",
     "camera_windows": "auto",  # Windows : "visiodroid", "obs", ou "auto" (Visiodroid si installée)
     "ecouter": False,          # jouer le son du téléphone sur les haut-parleurs du PC
+    "micro_virtuel": True,     # envoyer le son du téléphone dans le micro virtuel (Windows : VB-CABLE)
 }
 
 
@@ -173,6 +175,8 @@ class Application:
         self.webcam = tk.BooleanVar(value=r["webcam"])
         self.peripherique = tk.StringVar(value=r["peripherique"])
         self.ecouter = tk.BooleanVar(value=r["ecouter"])
+        self.micro_virtuel = tk.BooleanVar(value=r["micro_virtuel"])
+        self.cable_installe = False  # Windows : VB-CABLE trouvé (voir _afficher_etat_cable)
         # Windows : caméra Visiodroid (sans OBS) ou caméra d'OBS.
         self.etat_camera = camera_windows.etat_camera() if camera_windows else "absente"
         self.visiodroid_installee = self.etat_camera != "absente"
@@ -286,11 +290,30 @@ class Application:
         # Son du micro du téléphone (case « Envoyer le son » dans l'app)
         son = ttk.LabelFrame(cadre, text="Son du téléphone", padding=8)
         son.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        ligne = 0
+        self.case_micro = None
+        if sys.platform == "win32":
+            # Micro virtuel : VB-CABLE, à installer soi-même (gratuit).
+            self.case_micro = ttk.Checkbutton(son, text="Envoyer dans le micro virtuel (VB-CABLE)",
+                                              variable=self.micro_virtuel, command=self._changer_ecoute)
+            self.case_micro.grid(row=0, column=0, sticky="w")
+            etat_cable = ttk.Frame(son)
+            etat_cable.grid(row=1, column=0, sticky="w", pady=(2, 6))
+            self.etiquette_cable = ttk.Label(etat_cable, foreground=gris)
+            self.etiquette_cable.grid(row=0, column=0, sticky="w")
+            self.bouton_telecharger_cable = ttk.Button(etat_cable, text="Télécharger VB-CABLE…",
+                                                       command=self.telecharger_vb_cable)
+            self.bouton_telecharger_cable.grid(row=0, column=1, padx=(8, 0))
+            self.bouton_verifier_cable = ttk.Button(etat_cable, text="Vérifier",
+                                                    command=lambda: self._afficher_etat_cable(rafraichir=True))
+            self.bouton_verifier_cable.grid(row=0, column=2, padx=(4, 0))
+            self._afficher_etat_cable()
+            ligne = 2
         ttk.Checkbutton(son, text="Écouter le son sur le PC (haut-parleurs ou casque)", variable=self.ecouter,
-                        command=self._changer_ecoute).grid(row=0, column=0, sticky="w")
+                        command=self._changer_ecoute).grid(row=ligne, column=0, sticky="w")
         ttk.Label(son, foreground=gris,
                   text="Coche aussi « Envoyer le son » dans l'app du téléphone.") \
-            .grid(row=1, column=0, sticky="w", pady=(4, 0))
+            .grid(row=ligne + 1, column=0, sticky="w", pady=(4, 0))
 
         # Boutons
         boutons = ttk.Frame(cadre)
@@ -470,6 +493,7 @@ class Application:
             peripherique=self.peripherique.get().strip() if self.champ_peripherique else "",
             camera_windows=self.camera_windows.get() if sys.platform == "win32" else "auto",
             ecouter=self.ecouter.get(),
+            micro_virtuel=self.micro_virtuel.get() and self.cable_installe,
         )
 
     def _reglages_a_enregistrer(self):
@@ -489,13 +513,48 @@ class Application:
             "peripherique": self.peripherique.get().strip(),
             "camera_windows": self.camera_windows.get(),
             "ecouter": self.ecouter.get(),
+            "micro_virtuel": self.micro_virtuel.get(),
         }
 
     def _changer_ecoute(self):
-        """La case « Écouter » agit tout de suite, même pendant la diffusion."""
+        """Les cases du son agissent tout de suite, même pendant la diffusion."""
         if self.moteur is not None:
             self.moteur.reglages.ecouter = self.ecouter.get()
+            self.moteur.reglages.micro_virtuel = self.micro_virtuel.get()
         enregistrer_reglages(self._reglages_a_enregistrer())
+
+    def _afficher_etat_cable(self, rafraichir=False):
+        """VB-CABLE est-il installé ? (rafraichir : relit la liste des appareils audio)"""
+        from son import MICRO_VB_CABLE, trouver_vb_cable
+        en_marche = self.thread is not None and self.thread.is_alive()
+        installe = trouver_vb_cable(rafraichir=rafraichir and not en_marche) is not None
+        self.cable_installe = installe
+        self.case_micro.configure(state="normal" if installe else "disabled")
+        if installe:
+            self.etiquette_cable.configure(text=f"VB-CABLE installé : dans l'application de visio, "
+                                                f"choisis le micro « {MICRO_VB_CABLE} ».")
+            self.bouton_telecharger_cable.grid_remove()
+            self.bouton_verifier_cable.grid_remove()
+        else:
+            self.etiquette_cable.configure(text="VB-CABLE n'est pas installé (gratuit, à installer une fois).")
+            self.bouton_telecharger_cable.grid()
+            self.bouton_verifier_cable.grid()
+
+    def telecharger_vb_cable(self):
+        """Ouvre la page de VB-CABLE dans le navigateur, avec le mode d'emploi."""
+        from son import URL_VB_CABLE
+        webbrowser.open(URL_VB_CABLE)
+        messagebox.showinfo(
+            "Visiodroid",
+            "La page de VB-CABLE s'ouvre dans le navigateur.\n\n"
+            "1. Télécharge le « VBCABLE Driver Pack » (fichier .zip).\n"
+            "2. Décompresse-le (clic droit › Extraire tout).\n"
+            "3. Clic droit sur VBCABLE_Setup_x64.exe › Exécuter en tant qu'administrateur, "
+            "puis « Install Driver ».\n"
+            "4. Redémarre l'ordinateur.\n\n"
+            "Ensuite, clique sur « Vérifier ». Dans l'application de visio, choisis le micro "
+            "« CABLE Output ».",
+        )
 
     # --- Mise à jour de l'affichage --------------------------------------
 
@@ -584,6 +643,11 @@ class Application:
 
         moteur = self.moteur
         if moteur is not None and self.thread is not None and self.thread.is_alive():
+            # Le moteur décoche une sortie son qu'il n'a pas pu ouvrir (ex. VB-CABLE absent).
+            if self.ecouter.get() and not moteur.reglages.ecouter:
+                self.ecouter.set(False)
+            if self.micro_virtuel.get() and not moteur.reglages.micro_virtuel and self.cable_installe:
+                self.micro_virtuel.set(False)
             image = moteur.prendre_image_apercu()
             if image is not None:
                 self._afficher_apercu(image)
