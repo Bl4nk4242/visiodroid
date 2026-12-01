@@ -28,12 +28,14 @@ Le projet a trois dossiers :
 1. **Télécharge** les fichiers de la dernière version dans les
    [Releases](https://github.com/Bl4nk4242/visiodroid/releases) :
    - `Visiodroid-…-android.apk` pour le téléphone (Android 8 ou plus) ;
-   - `Visiodroid-…-windows.zip` pour un PC Windows 11.
+   - `Visiodroid-…-windows.exe` pour un PC Windows 11 (ou le `.zip`, qui
+     démarre un peu plus vite).
 2. **Téléphone** : ouvre l'APK pour l'installer (Android demande d'autoriser
    l'installation depuis cette source), puis lance **Visiodroid**.
 3. **PC Windows** : installe [OBS Studio](https://obsproject.com) (seulement
-   pour sa caméra virtuelle, inutile de le lancer), décompresse le .zip
-   (clic droit › **Extraire tout**) et lance `Visiodroid.exe`.
+   pour sa caméra virtuelle, inutile de le lancer), puis double-clique sur
+   `Visiodroid-…-windows.exe`. (Avec le .zip : clic droit › **Extraire
+   tout**, puis lance `Visiodroid.exe`.)
    **PC Linux** : voir [Installer le programme PC](#2-installer-le-programme-pc).
 4. Le PC et le téléphone sur **le même Wi-Fi** : appuie sur **Démarrer**
    dans l'app, puis sur **▶ Démarrer** dans la fenêtre du PC (laisse
@@ -103,10 +105,15 @@ ou télécharge-le sur <https://obsproject.com>. Visiodroid utilise seulement la
 
 #### Le plus simple : le programme tout prêt (Visiodroid.exe)
 
-Pas besoin d'installer Python : télécharge `Visiodroid-…-windows.zip` dans
-les [Releases](https://github.com/Bl4nk4242/visiodroid/releases), clic droit › **Extraire tout**, puis
-double-clic sur `Visiodroid.exe` (garde tout le dossier `Visiodroid` avec
-lui, le `.exe` seul ne suffit pas).
+Pas besoin d'installer Python. Dans les [Releases](https://github.com/Bl4nk4242/visiodroid/releases),
+deux formes au choix :
+
+- `Visiodroid-…-windows.exe` : **un seul fichier**, à lancer d'un
+  double-clic, où tu veux. Il met quelques secondes à démarrer (il se
+  décompresse tout seul à chaque lancement).
+- `Visiodroid-…-windows.zip` : clic droit › **Extraire tout**, puis
+  double-clic sur `Visiodroid.exe` (garde tout le dossier `Visiodroid` avec
+  lui, le `.exe` seul ne suffit pas). Démarre plus vite.
 
 Pour **fabriquer ce programme soi-même**, sur un PC qui a Python : ouvre
 PowerShell dans le dossier du projet et lance
@@ -116,8 +123,9 @@ powershell -ExecutionPolicy Bypass -File pc\windows\construire-exe.ps1
 ```
 
 On obtient `pc\dist\Visiodroid\Visiodroid.exe` (le programme et son
-dossier) et `pc\dist\Visiodroid-windows.zip` (le même dossier en une archive,
-à copier sur un autre PC).
+dossier), `pc\dist\Visiodroid-windows.zip` (le même dossier en une archive,
+à copier sur un autre PC) et `pc\dist\Visiodroid-windows.exe` (le programme
+en un seul fichier).
 
 Le raccourci du Bureau (voir [Utilisation](#avec-linterface-graphique-le-plus-simple))
 ouvre directement ce programme s'il existe.
@@ -300,8 +308,8 @@ Linux, le périphérique `/dev/videoN`). Elle affiche l'état de la connexion,
 le débit reçu, un **aperçu** de l'image et un journal des messages. Les
 réglages sont **retenus** pour la fois suivante.
 
-- **Windows, avec le .zip** : double-clique sur `Visiodroid.exe`. Pour un
-  raccourci sur le Bureau : clic droit sur `Visiodroid.exe` › **Afficher
+- **Windows, avec le .exe ou le .zip** : double-clique sur le `.exe`. Pour un
+  raccourci sur le Bureau : clic droit sur le `.exe` › **Afficher
   d'autres options › Envoyer vers › Bureau (créer un raccourci)**.
 - **Windows, avec le code source** : crée une fois pour toutes un raccourci
   sur le Bureau, depuis PowerShell ouvert dans le dossier du projet :

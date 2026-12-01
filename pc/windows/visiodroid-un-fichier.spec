@@ -1,0 +1,44 @@
+# Recette PyInstaller de Visiodroid en UN SEUL fichier : pc\dist\Visiodroid-windows.exe
+# (tout est rangé dans le .exe, qui se décompresse tout seul à chaque lancement).
+# Utilisée par construire-exe.ps1 : pas besoin de la lancer à la main.
+import os
+
+from PyInstaller.utils.hooks import collect_all
+
+PC = os.path.dirname(SPECPATH)           # le dossier pc\
+PROJET = os.path.dirname(PC)             # le dossier du projet
+
+# Icônes (utilisées par la fenêtre), licence de Visiodroid et composants tiers.
+datas = [
+    (os.path.join(PC, "visiodroid.ico"), "."),
+    (os.path.join(PC, "visiodroid.png"), "."),
+    (os.path.join(PROJET, "LICENSE"), "."),
+    (os.path.join(PROJET, "LICENCES-TIERCES.md"), "."),
+]
+binaries, imports_caches = [], []
+# pyvirtualcam (lien avec la caméra d'OBS) et av (décodage H.264, avec FFmpeg)
+# contiennent des modules natifs à embarquer en entier.
+for paquet in ("pyvirtualcam", "av"):
+    d, b, h = collect_all(paquet)
+    datas += d
+    binaries += b
+    imports_caches += h
+
+a = Analysis(
+    [os.path.join(PC, "interface.py")],
+    pathex=[PC],
+    datas=datas,
+    binaries=binaries,
+    hiddenimports=imports_caches,
+)
+# OpenCV livre de quoi lire des fichiers vidéo (39 Mo) : Visiodroid n'en a pas besoin.
+a.binaries = [x for x in a.binaries if "opencv_videoio_ffmpeg" not in x[0]]
+
+pyz = PYZ(a.pure)
+exe = EXE(
+    pyz, a.scripts, a.binaries, a.datas,
+    name="Visiodroid-windows",
+    icon=os.path.join(PC, "visiodroid.ico"),
+    console=False,   # pas de fenêtre noire de console
+    upx=False,
+)
