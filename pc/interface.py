@@ -38,12 +38,22 @@ except ImportError as erreur_import:
 
 LARGEUR_APERCU, HAUTEUR_APERCU = 384, 216
 
-if sys.platform == "win32":
-    from camera_windows import camera_installee
-else:
-    def camera_installee():
-        return False
 CHOIX_FPS = ["15", "24", "30", "60"]
+
+# Windows : caméra virtuelle Visiodroid (sans OBS), à installer une fois.
+if sys.platform == "win32":
+    import camera_windows
+else:
+    camera_windows = None
+
+# État de la caméra Visiodroid : (texte affiché, bouton d'action ou None).
+# Quand elle est installée, un bouton « Désinstaller… » s'y ajoute.
+ETAT_CAMERA = {
+    "absente": ("Caméra Visiodroid non installée.", "Installer…"),
+    "a_jour": ("Caméra Visiodroid installée.", None),
+    "ancienne": ("Nouvelle version de la caméra disponible.", "Mettre à jour…"),
+}
+ACTION_CAMERA = {"absente": "installer", "ancienne": "installer", "a_jour": None}
 
 # Texte et couleur affichés pour chaque état du moteur
 ETATS = {
@@ -160,7 +170,9 @@ class Application:
         self.webcam = tk.BooleanVar(value=r["webcam"])
         self.peripherique = tk.StringVar(value=r["peripherique"])
         # Windows : caméra Visiodroid (sans OBS) ou caméra d'OBS.
-        self.visiodroid_installee = camera_installee()
+        self.etat_camera = camera_windows.etat_camera() if camera_windows else "absente"
+        self.visiodroid_installee = self.etat_camera != "absente"
+        self.installation_en_cours = False
         camera = r["camera_windows"]
         if camera not in ("visiodroid", "obs") or (camera == "visiodroid" and not self.visiodroid_installee):
             camera = "visiodroid" if self.visiodroid_installee else "obs"
@@ -222,14 +234,26 @@ class Application:
             choix = ttk.Frame(webcam)
             choix.grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(0, 6))
             ttk.Label(choix, text="Caméra :").grid(row=0, column=0, sticky="w")
-            texte = "Visiodroid (sans OBS)" if self.visiodroid_installee else "Visiodroid (non installée)"
-            self.radio_visiodroid = ttk.Radiobutton(choix, text=texte, variable=self.camera_windows,
+            self.radio_visiodroid = ttk.Radiobutton(choix, variable=self.camera_windows,
                                                     value="visiodroid", command=self._maj_champs)
             self.radio_visiodroid.grid(row=0, column=1, padx=(8, 0))
-            self.radio_obs = ttk.Radiobutton(choix, text="OBS Virtual Camera", variable=self.camera_windows,
+            self.radio_obs = ttk.Radiobutton(choix, text="OBS", variable=self.camera_windows,
                                              value="obs", command=self._maj_champs)
             self.radio_obs.grid(row=0, column=2, padx=(12, 0))
-            ligne += 1
+            # Ligne suivante : état de la caméra Visiodroid, et de quoi l'installer,
+            # la mettre à jour ou la désinstaller.
+            installation = ttk.Frame(webcam)
+            installation.grid(row=ligne + 1, column=0, columnspan=4, sticky="w", pady=(0, 8))
+            self.etiquette_camera = ttk.Label(installation, foreground=gris)
+            self.etiquette_camera.grid(row=0, column=0, sticky="w")
+            self.bouton_camera = ttk.Button(installation,
+                                            command=lambda: self.gerer_camera(ACTION_CAMERA[self.etat_camera]))
+            self.bouton_camera.grid(row=0, column=1, padx=(8, 0))
+            self.bouton_desinstaller = ttk.Button(installation, text="Désinstaller…",
+                                                  command=lambda: self.gerer_camera("desinstaller"))
+            self.bouton_desinstaller.grid(row=0, column=2, padx=(4, 0))
+            self._afficher_etat_camera()
+            ligne += 2
         ttk.Label(webcam, text="Résolution :").grid(row=ligne, column=0, sticky="w")
         self.choix_resolution = ttk.Combobox(webcam, textvariable=self.resolution, width=7,
                                              values=list(RESOLUTIONS), state="readonly")
@@ -312,6 +336,62 @@ class Application:
         self._journaliser("Recherche des téléphones sur le Wi-Fi...")
         threading.Thread(target=lambda: self.evenements.put(("trouves", chercher_telephones())),
                          daemon=True).start()
+
+    def gerer_camera(self, action):
+        """Boutons de la caméra Visiodroid : action = "installer" (ou mettre à jour) ou "desinstaller"."""
+        if action == "desinstaller":
+            if not messagebox.askyesno(
+                    "Visiodroid",
+                    "Désinstaller la caméra « Visiodroid » ?\n\n"
+                    "Les applications de visio ne la verront plus (OBS reste utilisable).\n"
+                    "Windows va demander l'accord d'un administrateur."):
+                return
+            self._journaliser("Désinstallation de la caméra Visiodroid : accepte la demande de Windows...")
+        else:
+            self._journaliser("Installation de la caméra Visiodroid : accepte la demande de Windows "
+                              "(« Voulez-vous autoriser cette application… » : Oui)...")
+        self.installation_en_cours = True
+        self._maj_champs()
+        threading.Thread(target=lambda: self.evenements.put(("camera", (action, camera_windows.lancer_outil(action)))),
+                         daemon=True).start()
+
+    def _fin_gestion_camera(self, action, erreur):
+        """L'outil d'installation de la caméra a terminé."""
+        self.installation_en_cours = False
+        self.etat_camera = camera_windows.etat_camera()
+        self.visiodroid_installee = self.etat_camera != "absente"
+        if erreur:
+            self._journaliser(erreur)
+            if "annulée" not in erreur:
+                messagebox.showwarning("Visiodroid", erreur)
+        elif action == "installer":
+            self.camera_windows.set("visiodroid")
+            self._journaliser("Caméra Visiodroid installée. Dans ton application de visio, choisis "
+                              "« Visiodroid (Caméra virtuelle Windows) ».")
+        else:
+            self.camera_windows.set("obs")
+            self._journaliser("Caméra Visiodroid désinstallée.")
+        if not self.visiodroid_installee:
+            self.camera_windows.set("obs")
+        enregistrer_reglages(self._reglages_a_enregistrer())
+        self._afficher_etat_camera()
+        self._maj_champs()
+
+    def _afficher_etat_camera(self):
+        """Textes et boutons de la caméra Visiodroid, selon qu'elle est installée (et à jour)."""
+        self.radio_visiodroid.configure(
+            text="Visiodroid (sans OBS)" if self.visiodroid_installee else "Visiodroid (non installée)")
+        texte, bouton = ETAT_CAMERA[self.etat_camera]
+        self.etiquette_camera.configure(text=texte)
+        if bouton:
+            self.bouton_camera.configure(text=bouton)
+            self.bouton_camera.grid()
+        else:
+            self.bouton_camera.grid_remove()
+        if self.visiodroid_installee:
+            self.bouton_desinstaller.grid()
+        else:
+            self.bouton_desinstaller.grid_remove()
 
     def _afficher_trouves(self, telephones):
         """Résultat du bouton « Chercher »."""
@@ -418,6 +498,10 @@ class Application:
             self.radio_obs.configure(state=normal)
             self.radio_visiodroid.configure(
                 state="normal" if self.visiodroid_installee and not en_marche else "disabled")
+            # Pas d'installation pendant la diffusion (ni de démarrage pendant l'installation).
+            occupe = en_marche or self.installation_en_cours
+            for bouton in (self.bouton_camera, self.bouton_desinstaller):
+                bouton.configure(state="disabled" if occupe else "normal")
         if visiodroid:
             self.aide_webcam.configure(
                 text="La taille et les images/s sont choisies par l'application de visio.\n"
@@ -431,7 +515,7 @@ class Application:
         wifi_modifiable = "disabled" if en_marche or self.mode.get() == "usb" else "normal"
         self.champ_ip.configure(state=wifi_modifiable)
         self.bouton_chercher.configure(state=wifi_modifiable)
-        self.bouton_demarrer.configure(state="disabled" if en_marche else "normal")
+        self.bouton_demarrer.configure(state="disabled" if en_marche or self.installation_en_cours else "normal")
         self.bouton_arreter.configure(state="normal" if en_marche else "disabled")
 
     def _actualiser(self):
@@ -458,6 +542,8 @@ class Application:
                     self.ip.set(ip)
                     self.port.set(str(port))
                     enregistrer_reglages(self._reglages_a_enregistrer())
+            elif genre == "camera":
+                self._fin_gestion_camera(*contenu)
             elif genre == "montrer":
                 self.racine.deiconify()   # sort la fenêtre de la barre des tâches si réduite
                 self.racine.lift()

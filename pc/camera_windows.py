@@ -10,6 +10,8 @@ La disposition de la zone doit rester identique à pc/windows/camera/src/partage
 """
 
 import ctypes
+import os
+import sys
 import time
 import winreg
 from ctypes import wintypes
@@ -57,18 +59,110 @@ _kernel32.MapViewOfFile.argtypes = (wintypes.HANDLE, wintypes.DWORD, wintypes.DW
 _kernel32.MapViewOfFile.restype = ctypes.c_void_p
 _kernel32.UnmapViewOfFile.argtypes = (ctypes.c_void_p,)
 _kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+_kernel32.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+_kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
 FILE_MAP_WRITE = 0x0002
 FILE_MAP_READ = 0x0004
 
 
+def module_installe():
+    """Chemin du module de la caméra installée (ou None si elle n'est pas installée)."""
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, rf"SOFTWARE\Classes\CLSID\{CLSID}\InprocServer32") as cle:
+            chemin, _ = winreg.QueryValueEx(cle, "")
+        return chemin if os.path.isfile(chemin) else None
+    except OSError:
+        return None
+
+
 def camera_installee():
     """La caméra « Visiodroid » est-elle installée dans Windows ?"""
+    return module_installe() is not None
+
+
+# --- Installation (outil VisiodroidCamera.exe, livré avec Visiodroid) ---------
+
+def dossier_outils():
+    """
+    Dossier contenant VisiodroidCamera.exe et VisiodroidCam.dll, ou None :
+    dans le programme tout prêt (sous-dossier « camera »), ou, depuis le code
+    source, là où pc/windows/camera les fabrique.
+    """
+    candidats = []
+    if getattr(sys, "_MEIPASS", None):
+        candidats.append(os.path.join(sys._MEIPASS, "camera"))
+    ici = os.path.dirname(os.path.abspath(__file__))
+    candidats.append(os.path.join(ici, "windows", "camera", "build", "Release"))
+    for dossier in candidats:
+        if all(os.path.isfile(os.path.join(dossier, f)) for f in ("VisiodroidCamera.exe", "VisiodroidCam.dll")):
+            return dossier
+    return None
+
+
+# États de la caméra, pour la fenêtre
+ABSENTE = "absente"          # pas installée
+A_JOUR = "a_jour"            # installée, identique à celle livrée avec ce Visiodroid
+ANCIENNE = "ancienne"        # installée, mais différente : à mettre à jour
+
+
+def etat_camera():
+    installe = module_installe()
+    if installe is None:
+        return ABSENTE
+    dossier = dossier_outils()
+    if dossier is None:
+        return A_JOUR  # rien à comparer : on fait confiance à ce qui est installé
     try:
-        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                                       rf"SOFTWARE\Classes\CLSID\{CLSID}\InprocServer32"))
-        return True
+        with open(installe, "rb") as a, open(os.path.join(dossier, "VisiodroidCam.dll"), "rb") as b:
+            return A_JOUR if a.read() == b.read() else ANCIENNE
     except OSError:
-        return False
+        return A_JOUR
+
+
+class _ShellExecuteInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD), ("fMask", ctypes.c_ulong), ("hwnd", wintypes.HWND),
+        ("lpVerb", wintypes.LPCWSTR), ("lpFile", wintypes.LPCWSTR), ("lpParameters", wintypes.LPCWSTR),
+        ("lpDirectory", wintypes.LPCWSTR), ("nShow", ctypes.c_int), ("hInstApp", wintypes.HINSTANCE),
+        ("lpIDList", ctypes.c_void_p), ("lpClass", wintypes.LPCWSTR), ("hkeyClass", wintypes.HKEY),
+        ("dwHotKey", wintypes.DWORD), ("hIconOrMonitor", wintypes.HANDLE), ("hProcess", wintypes.HANDLE),
+    ]
+
+
+def lancer_outil(action):
+    """
+    Lance « VisiodroidCamera.exe installer » ou « desinstaller » avec les droits
+    d'administrateur (Windows demande l'accord) et attend la fin. Bloquant :
+    à appeler depuis un thread. Renvoie un message d'erreur, ou None si tout s'est bien passé.
+    """
+    dossier = dossier_outils()
+    if dossier is None:
+        return ("L'outil d'installation de la caméra est introuvable.\n"
+                "  Télécharge le programme Visiodroid complet (Releases), ou fabrique la caméra :\n"
+                "  voir pc/windows/camera/CMakeLists.txt.")
+    ctypes.windll.ole32.CoInitializeEx(None, 2)  # conseillé avant ShellExecuteEx
+    info = _ShellExecuteInfo()
+    info.cbSize = ctypes.sizeof(info)
+    info.fMask = 0x00000040 | 0x00000100  # garder le processus, attendre le lancement
+    info.lpVerb = "runas"                 # « en tant qu'administrateur »
+    info.lpFile = os.path.join(dossier, "VisiodroidCamera.exe")
+    info.lpParameters = f"{action} --pause-si-erreur"
+    info.lpDirectory = dossier
+    info.nShow = 1
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    shell32.ShellExecuteExW.argtypes = (ctypes.POINTER(_ShellExecuteInfo),)
+    if not shell32.ShellExecuteExW(ctypes.byref(info)):
+        erreur = ctypes.get_last_error()
+        if erreur == 1223:  # ERROR_CANCELLED : « Non » dans la fenêtre de Windows
+            return "Opération annulée (l'accord administrateur a été refusé)."
+        return f"Impossible de lancer l'outil d'installation (erreur Windows {erreur})."
+    _kernel32.WaitForSingleObject(info.hProcess, 0xFFFFFFFF)
+    code = wintypes.DWORD()
+    _kernel32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
+    _kernel32.CloseHandle(info.hProcess)
+    if code.value != 0:
+        return f"L'outil d'installation a échoué (code {code.value}) : voir sa fenêtre."
+    return None
 
 
 class CameraVisiodroid:

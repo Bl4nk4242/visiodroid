@@ -6,7 +6,10 @@
 // Windows demande l'accord d'un administrateur au lancement : la caméra est
 // créée pour tous les comptes du PC, et le module est copié dans
 // C:\Program Files\Visiodroid, où le service caméra de Windows peut le lire.
-// Ajouter « --sans-pause » pour ne pas attendre la touche Entrée à la fin.
+// À la fin, l'outil attend la touche Entrée (pour laisser lire). Options :
+//   --sans-pause        : ne jamais attendre ;
+//   --pause-si-erreur   : attendre seulement en cas d'échec (utilisé par Visiodroid).
+// Codes de sortie : 0 = réussi, 1 = échec, 2 = mauvaise utilisation.
 
 #include <windows.h>
 #include <mfapi.h>
@@ -172,13 +175,15 @@ int desinstaller() {
 int wmain(int argc, wchar_t** argv) {
     _setmode(_fileno(stdout), _O_U16TEXT);  // accents corrects dans la console
     std::wstring action = argc > 1 ? argv[1] : L"";
-    bool pause = true;
-    for (int i = 2; i < argc; i++)
+    bool pause = true, pauseSiErreur = false;
+    for (int i = 2; i < argc; i++) {
         if (std::wstring(argv[i]) == L"--sans-pause") pause = false;
+        if (std::wstring(argv[i]) == L"--pause-si-erreur") pauseSiErreur = true;
+    }
 
     int code;
     if (action != L"installer" && action != L"desinstaller") {
-        wprintf(L"Utilisation : VisiodroidCamera.exe installer | desinstaller [--sans-pause]\n");
+        wprintf(L"Utilisation : VisiodroidCamera.exe installer | desinstaller [--sans-pause | --pause-si-erreur]\n");
         code = 2;
     } else {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -187,6 +192,7 @@ int wmain(int argc, wchar_t** argv) {
         MFShutdown();
         CoUninitialize();
     }
+    if (pauseSiErreur) pause = code != 0;
     if (pause) {
         wprintf(L"\nAppuie sur Entrée pour fermer cette fenêtre.");
         getwchar();

@@ -15,6 +15,12 @@ datas = [
     (os.path.join(PROJET, "LICENSE"), "."),
     (os.path.join(PROJET, "LICENCES-TIERCES.md"), "."),
 ]
+# Caméra virtuelle Visiodroid et son outil d'installation, si construire-exe.ps1
+# les a fabriqués (sous-dossier « camera » du programme).
+for nom in ("VisiodroidCam.dll", "VisiodroidCamera.exe"):
+    chemin = os.path.join(PC, "windows", "camera", "build", "Release", nom)
+    if os.path.isfile(chemin):
+        datas.append((chemin, "camera"))
 binaries, imports_caches = [], []
 # pyvirtualcam (lien avec la caméra d'OBS) et av (décodage H.264, avec FFmpeg)
 # contiennent des modules natifs à embarquer en entier.

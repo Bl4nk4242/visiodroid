@@ -19,6 +19,10 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 # (C4324 : simple remarque d'alignement venant des en-têtes WRL de Microsoft.)
 add_compile_options(/utf-8 /W4 /permissive- /wd4324)
 add_compile_definitions(UNICODE _UNICODE NOMINMAX)
+# Même code = même fichier, octet pour octet (pas de date dedans) : Visiodroid
+# compare le module installé à celui qu'il livre pour proposer une mise à jour.
+add_compile_options(/Brepro)
+add_link_options(/Brepro)
 
 add_library(VisiodroidCam SHARED
     src/dll.cpp
