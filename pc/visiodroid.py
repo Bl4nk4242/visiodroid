@@ -32,6 +32,7 @@ except ImportError:
     sys.exit(1)
 
 from liaison_usb import ErreurAdb
+from version import VERSION
 
 
 def lire_arguments():
@@ -39,6 +40,7 @@ def lire_arguments():
         description="Utilise la caméra de ton téléphone Android (app Visiodroid) comme webcam sur ce PC.",
         epilog="Exemples : python visiodroid.py --ip auto   (Wi-Fi)   |   python visiodroid.py   (USB)",
     )
+    analyseur.add_argument("--version", action="version", version=f"Visiodroid {VERSION}")
     analyseur.add_argument(
         "--ip",
         default="",
@@ -95,6 +97,12 @@ def lire_arguments():
         help="Windows : caméra Visiodroid (sans OBS) ou caméra d'OBS ; "
              "auto = Visiodroid si elle est installée (par défaut)",
     )
+    analyseur.add_argument(
+        "--ecouter",
+        action="store_true",
+        help="joue le son du téléphone sur les haut-parleurs du PC "
+             "(avec « Envoyer le son » coché dans l'app)",
+    )
     return analyseur.parse_args()
 
 
@@ -110,6 +118,7 @@ def main():
         webcam=not arguments.sans_webcam,
         peripherique=arguments.peripherique,
         camera_windows=arguments.camera,
+        ecouter=arguments.ecouter,
     )
     moteur = Moteur(reglages, sur_message=lambda texte: print(texte, flush=True))
 

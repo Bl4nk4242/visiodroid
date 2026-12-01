@@ -18,6 +18,8 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import messagebox, ttk
 
+from version import VERSION
+
 try:
     import cv2
     from decouverte import chercher_telephones
@@ -89,6 +91,7 @@ REGLAGES_PAR_DEFAUT = {
     "webcam": True,
     "peripherique": "/dev/video10",
     "camera_windows": "auto",  # Windows : "visiodroid", "obs", ou "auto" (Visiodroid si installée)
+    "ecouter": False,          # jouer le son du téléphone sur les haut-parleurs du PC
 }
 
 
@@ -155,7 +158,7 @@ class Application:
         self.evenements = queue.Queue()  # messages venant du thread du moteur
         self._photo = None               # garde l'image d'aperçu en vie (exigé par Tkinter)
 
-        racine.title("Visiodroid")
+        racine.title(f"Visiodroid {VERSION}")
         racine.resizable(False, False)
         racine.protocol("WM_DELETE_WINDOW", self.fermer)
 
@@ -169,6 +172,7 @@ class Application:
         self.portrait = tk.BooleanVar(value=r["portrait"])
         self.webcam = tk.BooleanVar(value=r["webcam"])
         self.peripherique = tk.StringVar(value=r["peripherique"])
+        self.ecouter = tk.BooleanVar(value=r["ecouter"])
         # Windows : caméra Visiodroid (sans OBS) ou caméra d'OBS.
         self.etat_camera = camera_windows.etat_camera() if camera_windows else "absente"
         self.visiodroid_installee = self.etat_camera != "absente"
@@ -279,9 +283,18 @@ class Application:
         self.aide_webcam = ttk.Label(webcam, foreground=gris)
         self.aide_webcam.grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
+        # Son du micro du téléphone (case « Envoyer le son » dans l'app)
+        son = ttk.LabelFrame(cadre, text="Son du téléphone", padding=8)
+        son.grid(row=2, column=0, sticky="ew", pady=(8, 0))
+        ttk.Checkbutton(son, text="Écouter le son sur le PC (haut-parleurs ou casque)", variable=self.ecouter,
+                        command=self._changer_ecoute).grid(row=0, column=0, sticky="w")
+        ttk.Label(son, foreground=gris,
+                  text="Coche aussi « Envoyer le son » dans l'app du téléphone.") \
+            .grid(row=1, column=0, sticky="w", pady=(4, 0))
+
         # Boutons
         boutons = ttk.Frame(cadre)
-        boutons.grid(row=2, column=0, sticky="ew", pady=(10, 0))
+        boutons.grid(row=3, column=0, sticky="ew", pady=(10, 0))
         self.bouton_demarrer = ttk.Button(boutons, text="▶  Démarrer", command=self.demarrer)
         self.bouton_demarrer.grid(row=0, column=0)
         self.bouton_arreter = ttk.Button(boutons, text="■  Arrêter", command=self.arreter, state="disabled")
@@ -289,7 +302,7 @@ class Application:
 
         # État
         etat = ttk.Frame(cadre)
-        etat.grid(row=3, column=0, sticky="ew", pady=(10, 0))
+        etat.grid(row=4, column=0, sticky="ew", pady=(10, 0))
         texte, couleur = ETATS[ARRETE]
         police_etat = tkfont.nametofont("TkDefaultFont").copy()
         police_etat.configure(size=police_etat.cget("size") + 2, weight="bold")
@@ -300,11 +313,11 @@ class Application:
 
         # Aperçu
         self.apercu = tk.Label(cadre, background="black", borderwidth=1, relief="solid")
-        self.apercu.grid(row=4, column=0, pady=(8, 0))
+        self.apercu.grid(row=5, column=0, pady=(8, 0))
 
         # Journal des messages
         journal = ttk.Frame(cadre)
-        journal.grid(row=5, column=0, sticky="ew", pady=(8, 0))
+        journal.grid(row=6, column=0, sticky="ew", pady=(8, 0))
         self.journal = tk.Text(journal, height=7, width=62, wrap="word", state="disabled",
                                font="TkDefaultFont")
         defilement = ttk.Scrollbar(journal, command=self.journal.yview)
@@ -456,6 +469,7 @@ class Application:
             webcam=self.webcam.get(),
             peripherique=self.peripherique.get().strip() if self.champ_peripherique else "",
             camera_windows=self.camera_windows.get() if sys.platform == "win32" else "auto",
+            ecouter=self.ecouter.get(),
         )
 
     def _reglages_a_enregistrer(self):
@@ -474,7 +488,14 @@ class Application:
             "webcam": self.webcam.get(),
             "peripherique": self.peripherique.get().strip(),
             "camera_windows": self.camera_windows.get(),
+            "ecouter": self.ecouter.get(),
         }
+
+    def _changer_ecoute(self):
+        """La case « Écouter » agit tout de suite, même pendant la diffusion."""
+        if self.moteur is not None:
+            self.moteur.reglages.ecouter = self.ecouter.get()
+        enregistrer_reglages(self._reglages_a_enregistrer())
 
     # --- Mise à jour de l'affichage --------------------------------------
 
@@ -567,7 +588,10 @@ class Application:
             if image is not None:
                 self._afficher_apercu(image)
             if moteur.etat == CONNECTE:
-                self.etiquette_debit.configure(text=f"{moteur.compteur.images_par_seconde:.0f} img/s reçues")
+                texte = f"{moteur.compteur.images_par_seconde:.0f} img/s reçues"
+                if moteur.frequence_son:
+                    texte += f" · son {moteur.frequence_son / 1000:g} kHz"
+                self.etiquette_debit.configure(text=texte)
 
         self.racine.after(100, self._actualiser)
 

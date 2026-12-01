@@ -44,6 +44,11 @@ a.binaries = [x for x in a.binaries if "opencv_videoio_ffmpeg" not in x[0]]
 # Fichiers Python précompilés copiés avec les licences de PyAV : inutiles, et ils
 # contiennent le chemin de Python sur le PC qui fabrique (nom de session Windows).
 a.datas = [x for x in a.datas if "__pycache__" not in x[0]]
+# PortAudio (son) : seule la version Windows 64 bits sert (pas Mac, 32 bits, ARM ni ASIO).
+a.datas = [x for x in a.datas if "portaudio-binaries" not in x[0]
+           or os.path.basename(x[0]) in ("libportaudio64bit.dll", "README.md")]
+a.binaries = [x for x in a.binaries if "portaudio-binaries" not in x[0]
+              or os.path.basename(x[0]) == "libportaudio64bit.dll"]
 
 pyz = PYZ(a.pure)
 exe = EXE(

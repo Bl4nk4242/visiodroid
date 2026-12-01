@@ -18,6 +18,8 @@ import kotlin.concurrent.thread
  *
  * @param port port d'écoute (4747 par défaut)
  * @param format FORMAT_JPEG ou FORMAT_H264 (annoncé au PC dans l'en-tête)
+ * @param frequenceSon fréquence du son du micro (ex. 48000), ou 0 sans son.
+ *        Avec du son, l'en-tête passe au protocole 3 (« VSD3 »).
  * @param surChangementClient appelé quand un PC se connecte (avec son adresse IP)
  *        ou se déconnecte (avec null). Attention : appelé depuis un thread
  *        secondaire, pas depuis l'écran.
@@ -25,14 +27,19 @@ import kotlin.concurrent.thread
 class TcpServer(
     private val port: Int,
     private val format: Int,
+    private val frequenceSon: Int = 0,
     private val surChangementClient: (String?) -> Unit,
 ) {
     companion object {
         const val FORMAT_JPEG = 0
         const val FORMAT_H264 = 1
 
-        /** Début de l'en-tête : « VSD2 » (Visiodroid, protocole version 2). */
-        private val MAGIE = byteArrayOf('V'.code.toByte(), 'S'.code.toByte(), 'D'.code.toByte(), '2'.code.toByte())
+        /** Début de l'en-tête : « VSD2 » (protocole 2, sans son) ou « VSD3 » (protocole 3, avec son). */
+        private val MAGIE = "VSD2".toByteArray(Charsets.US_ASCII)
+        private val MAGIE_SON = "VSD3".toByteArray(Charsets.US_ASCII)
+
+        /** Protocole 3 : bit de poids fort de la taille = ce morceau est du son, pas de la vidéo. */
+        private const val MARQUE_SON = 0x80000000.toInt()
     }
 
     @Volatile private var socketServeur: ServerSocket? = null
@@ -92,9 +99,17 @@ class TcpServer(
                 nouveauClient.tcpNoDelay = true // envoie chaque image sans attendre
                 nouveauClient.sendBufferSize = 1 shl 20 // tampon d'envoi de 1 Mo : absorbe les à-coups du Wi-Fi
                 DataOutputStream(BufferedOutputStream(nouveauClient.getOutputStream(), 64 * 1024)).apply {
-                    // En-tête : « VSD2 », le format, la rotation, puis 2 octets réservés (à zéro).
-                    write(MAGIE)
-                    write(byteArrayOf(format.toByte(), quartsDeTour.toByte(), 0, 0))
+                    if (frequenceSon > 0) {
+                        // Protocole 3 : « VSD3 », le format, la rotation, le son (1 = PCM
+                        // 16 bits mono), un octet réservé, puis la fréquence du son.
+                        write(MAGIE_SON)
+                        write(byteArrayOf(format.toByte(), quartsDeTour.toByte(), 1, 0))
+                        writeInt(frequenceSon)
+                    } else {
+                        // Protocole 2 : « VSD2 », le format, la rotation, puis 2 octets réservés (à zéro).
+                        write(MAGIE)
+                        write(byteArrayOf(format.toByte(), quartsDeTour.toByte(), 0, 0))
+                    }
                     flush()
                 }
             } catch (e: IOException) {
@@ -119,6 +134,12 @@ class TcpServer(
 
     /** Envoie un morceau de vidéo H.264 au PC (voir envoyerDonnees). */
     fun envoyerDonnees(donnees: ByteArray) = envoyer(donnees.size) { it.write(donnees) }
+
+    /**
+     * Envoie un morceau de son au PC (protocole 3) : `taille` octets de
+     * `donnees`, en PCM 16 bits little-endian. Ne fait rien sans PC connecté.
+     */
+    fun envoyerSon(donnees: ByteArray, taille: Int) = envoyer(taille or MARQUE_SON) { it.write(donnees, 0, taille) }
 
     /**
      * Envoie au PC une taille sur 4 octets (big-endian), puis les octets.

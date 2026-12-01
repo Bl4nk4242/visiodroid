@@ -59,6 +59,9 @@ class Reglages:
     # Windows : quelle webcam virtuelle ? "visiodroid" (la caméra Visiodroid,
     # sans OBS), "obs" (celle d'OBS), ou "auto" (Visiodroid si installée, sinon OBS).
     camera_windows: str = "auto"
+    # Jouer le son du téléphone (s'il en envoie) sur les haut-parleurs du PC.
+    # Modifiable pendant la diffusion.
+    ecouter: bool = False
 
     @property
     def usb(self):
@@ -99,6 +102,9 @@ class Moteur:
         self._dernier_apercu = 0.0
         self.compteur = CompteurImages()
         self.etat = ARRETE
+        self.frequence_son = 0      # fréquence du son reçu du téléphone (0 = pas de son)
+        self._ecoute = None         # LecteurSon : le son joué sur les haut-parleurs
+        self._erreur_ecoute = None  # dernier problème de sortie audio (affiché une fois)
 
     # --- Commandes (utilisables depuis un autre thread) -------------------
 
@@ -159,18 +165,22 @@ class Moteur:
                         relier_port(adb, port)
                     if ip is None:
                         ip, port = self._trouver_telephone()
-                    self._recepteur = Recepteur(ip, port)
+                    self._recepteur = Recepteur(ip, port, sur_son=self._recevoir_son)
                     if self._arret_demande.is_set():
                         break
                     self._recepteur.connecter()
                     connecte = True
                     decodeur = creer_decodeur(self._recepteur.format, self._recepteur.quarts_de_tour)
+                    self.frequence_son = self._recepteur.frequence_son
                     self._changer_etat(CONNECTE)
                     origine = "" if r.usb else f" à {ip}"
                     self._message(f"Connecté{origine} ({decodeur.nom}) ! Le flux du téléphone est envoyé.")
+                    self._annoncer_son()
                     dernier_probleme = None
                     self._diffuser(sorties, decodeur)
                 except ErreurConnexion as erreur:
+                    self._fermer_ecoute()
+                    self.frequence_son = 0
                     if self._recepteur is not None:
                         self._recepteur.fermer()
                     if self._arret_demande.is_set():
@@ -194,6 +204,8 @@ class Moteur:
             self._changer_etat(ERREUR)
             raise
         finally:
+            self._fermer_ecoute()
+            self.frequence_son = 0
             if self._recepteur is not None:
                 self._recepteur.fermer()
             for sortie in sorties:
@@ -262,6 +274,43 @@ class Moteur:
             self.compteur.compter()
             self._envoyer(sorties, image)
         raise Arret()
+
+    # --- Son ----------------------------------------------------------------
+
+    def _annoncer_son(self):
+        """Dit, à la connexion, si le téléphone envoie du son et où il va."""
+        if self.frequence_son:
+            ou = "écouté sur le PC" if self.reglages.ecouter else \
+                 "coche « Écouter le son sur le PC » pour l'entendre"
+            self._message(f"Son du téléphone reçu ({self.frequence_son / 1000:g} kHz) : {ou}.")
+        elif self.reglages.ecouter:
+            self._message("Le téléphone n'envoie pas de son : coche « Envoyer le son » dans l'app "
+                          "(avant d'appuyer sur Démarrer).")
+
+    def _recevoir_son(self, donnees):
+        """Un morceau de son est arrivé (thread du moteur) : on le joue si demandé."""
+        if not self.reglages.ecouter:
+            self._fermer_ecoute()
+            return
+        if self._ecoute is None:
+            from son import ErreurSon, LecteurSon
+            try:
+                self._ecoute = LecteurSon(self.frequence_son)
+            except ErreurSon as erreur:
+                # Une seule fois : on désactive l'écoute plutôt que de réessayer sans cesse.
+                if str(erreur) != self._erreur_ecoute:
+                    self._message(f"Son : {erreur}")
+                    self._erreur_ecoute = str(erreur)
+                self.reglages.ecouter = False
+                return
+            self._erreur_ecoute = None
+            self._message(f"Son joué sur « {self._ecoute.nom} ».")
+        self._ecoute.ajouter(donnees)
+
+    def _fermer_ecoute(self):
+        if self._ecoute is not None:
+            self._ecoute.fermer()
+            self._ecoute = None
 
     def _patienter(self, sorties, attente):
         """Montre l'image d'attente avant le prochain essai (en restant réactif à l'arrêt)."""

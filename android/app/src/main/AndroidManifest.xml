@@ -7,6 +7,8 @@
 
     <!-- Accès à la caméra (demandé à l'utilisateur au premier lancement). -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Micro, pour envoyer le son au PC (demandé seulement si on coche « Envoyer le son »). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Accès au réseau pour envoyer les images au PC. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Android 17+ : sans cette permission (groupe « Appareils à proximité »),

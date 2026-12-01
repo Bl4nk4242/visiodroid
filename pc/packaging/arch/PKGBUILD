@@ -14,8 +14,12 @@
 # (git clone / git pull) sur la machine CachyOS.
 
 pkgname=visiodroid
-pkgver=0.9.0
+# Même numéro que l'app et la release (voir pc/version.py).
+pkgver=0.3.0
 pkgrel=1
+# Les anciennes versions du paquet allaient jusqu'à 0.9.0 : « epoch » indique
+# à pacman que 0.3.0 est bien plus récente (numérotation repartie de zéro).
+epoch=1
 pkgdesc="Utilise la caméra d'un smartphone Android comme webcam (programme PC)"
 arch=('x86_64')
 license=('GPL-2.0-or-later')
@@ -39,7 +43,7 @@ package() {
     local dossier_lib="$pkgdir/usr/lib/visiodroid"
 
     # Le code Python va dans /usr/lib/visiodroid
-    for fichier in visiodroid.py interface.py moteur.py recepteur.py sortie.py liaison_usb.py decouverte.py decodage.py; do
+    for fichier in visiodroid.py interface.py moteur.py recepteur.py sortie.py liaison_usb.py decouverte.py decodage.py son.py version.py; do
         install -Dm644 "$dossier_pc/$fichier" "$dossier_lib/$fichier"
     done
 

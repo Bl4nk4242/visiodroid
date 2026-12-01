@@ -62,6 +62,10 @@ Get-ChildItem (Join-Path $dossierPc 'dist\Visiodroid\_internal\cv2') -Filter 'op
 Get-ChildItem (Join-Path $dossierPc 'dist\Visiodroid\_internal') -Directory -Recurse -Filter '__pycache__' |
     Remove-Item -Recurse
 
+# PortAudio (son) : seule la version Windows 64 bits sert (pas Mac, 32 bits, ARM ni ASIO).
+Get-ChildItem (Join-Path $dossierPc 'dist\Visiodroid\_internal\_sounddevice_data\portaudio-binaries') -File |
+    Where-Object Name -ne 'libportaudio64bit.dll' | Where-Object Name -ne 'README.md' | Remove-Item
+
 # Licence de Visiodroid (GPL) et liste des composants tiers, a joindre au programme.
 Copy-Item (Join-Path $dossierPc '..\LICENSE') (Join-Path $dossierPc 'dist\Visiodroid\LICENSE.txt')
 Copy-Item (Join-Path $dossierPc '..\LICENCES-TIERCES.md') (Join-Path $dossierPc 'dist\Visiodroid\LICENCES-TIERCES.md')

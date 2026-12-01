@@ -1,9 +1,13 @@
-# Protocole Visiodroid — version 2
+# Protocole Visiodroid — versions 2 et 3
 
 Ce document décrit comment le téléphone envoie les images au PC. La
 version 2 (app 0.8) ajoute un en-tête qui annonce le format : images JPEG
 ou vidéo H.264. Depuis l'app 0.9, il annonce aussi la rotation à appliquer
-(60 img/s).
+(60 img/s). (Ces numéros d'app sont ceux d'avant Visiodroid 0.3 : depuis,
+l'app, le programme PC et la release portent le même numéro.) La version 3
+(Visiodroid 0.3) ajoute le **son du micro**, seulement si
+« Envoyer le son » est coché dans l'app : sinon, l'app parle toujours la
+version 2 (voir [Son](#son-protocole-3)).
 
 ## Rôles
 
@@ -51,6 +55,42 @@ n'envoie pas d'en-tête et seulement du JPEG. Le PC le reconnaît : si les
 4 premiers octets ne sont pas `VSD2`, ils sont la taille de la première
 image JPEG. (À l'inverse, un ancien programme PC ne comprend pas la nouvelle
 app : il lit `VSD2` comme une taille de 1 448 297 522 octets et refuse.)
+
+### Son (protocole 3)
+
+Quand « Envoyer le son » est coché dans l'app (et le micro autorisé),
+l'en-tête fait **12 octets** et commence par `VSD3` :
+
+| Octets | Champ | Description |
+|--------|-------|-------------|
+| 0–3 | `VSD3` | « Visiodroid, protocole 3 ». |
+| 4 | format | Comme en version 2 (`0` = JPEG, `1` = H.264). |
+| 5 | rotation | Comme en version 2. |
+| 6 | son | `1` = PCM 16 bits signé, little-endian, mono. |
+| 7 | réservé | À zéro. |
+| 8–11 | fréquence | Entier big-endian : échantillons par seconde, `48000` en général (`44100` si le téléphone ne permet pas 48 kHz). |
+
+Ensuite, des **morceaux de son** s'intercalent entre les images. Ils ont la
+même forme (taille sur 4 octets, puis les données), mais le **bit de poids
+fort** de leur taille est à 1 : `taille & 0x80000000`. Les 31 autres bits
+donnent le nombre d'octets de son (un nombre pair). Les images ne dépassent
+jamais 20 Mo : ce bit est toujours à 0 pour elles.
+
+- Chaque morceau contient **20 ms** de son : 960 échantillons, soit
+  1 920 octets à 48 kHz. Le débit est de 768 kbit/s, peu par rapport à la
+  vidéo.
+- Le son vient du micro en mode « communication » (`VOICE_COMMUNICATION`) :
+  si le téléphone le permet, Android y retire le bruit de fond et égalise le
+  volume, comme pour un appel.
+- Aucun horodatage : le PC joue le son dès qu'il arrive, avec une petite
+  réserve (environ 60 ms) pour absorber les à-coups du réseau. Si la
+  réserve dépasse 200 ms, il jette le son le plus ancien pour rester en
+  direct.
+- Quand l'app passe en arrière-plan, le micro s'arrête comme la caméra.
+
+**Compatibilité** : un programme PC trop ancien lit `VSD3` comme la taille
+d'une image (1 448 297 523 octets) et refuse la connexion. Il suffit de
+décocher « Envoyer le son » dans l'app, ou de mettre le programme PC à jour.
 
 ### Vidéo H.264
 

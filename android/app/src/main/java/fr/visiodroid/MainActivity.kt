@@ -18,6 +18,7 @@ import android.view.TextureView
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.RadioGroup
@@ -73,6 +74,7 @@ class MainActivity : ComponentActivity() {
             R.id.format_h264 to "h264", R.id.format_jpeg to "jpeg",
         )
         const val FICHIER_REGLAGES = "reglages"
+        const val CLE_SON = "son"
         const val CLE_PLANTAGE = "dernier_plantage"
 
         /** Vrai une fois le journal des plantages en place (une seule fois par lancement). */
@@ -88,6 +90,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var groupeQualite: RadioGroup
     private lateinit var groupeOrientation: RadioGroup
     private lateinit var groupeFormat: RadioGroup
+    private lateinit var caseSon: CheckBox
     private lateinit var panneau: ScrollView
     private lateinit var boutonDiffusion: Button
     private lateinit var texteEtat: TextView
@@ -102,6 +105,8 @@ class MainActivity : ComponentActivity() {
     private var streamer: Diffuseur? = null // compresse et envoie les images (JPEG ou H.264)
     private var cameraRapide: CameraRapide? = null // à 60 img/s, remplace CameraX pendant la diffusion
     private var relancerCameraRapide = false // la caméra rapide a été arrêtée en quittant l'écran
+    private var micro: Micro? = null // son du micro, si « Envoyer le son » est coché
+    private var frequenceSon = 0 // fréquence du son envoyé (0 = sans son)
 
     // Ce que permet la caméra choisie
     private var aCameraAvant = true
@@ -117,11 +122,19 @@ class MainActivity : ComponentActivity() {
     private var noteFps: String? = null        // si les img/s demandées ont dû être changées
     private var messageErreur: String? = null
     private var notePlantage: String? = null   // cause de la dernière fermeture inattendue
+    private var noteSon: String? = null        // problème de micro (permission refusée, micro occupé…)
 
     /** Fenêtres système "Autoriser l'accès à la caméra ?" et "aux appareils à proximité ?". */
     private val demandePermission =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             if (permissionCameraAccordee()) demarrerCamera()
+            rafraichirEcran()
+        }
+
+    /** Fenêtre système « Autoriser l'enregistrement audio ? », quand on coche « Envoyer le son ». */
+    private val demandeMicro =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { accordee ->
+            noteSon = if (accordee) null else getString(R.string.etat_son_refuse)
             rafraichirEcran()
         }
 
@@ -138,6 +151,7 @@ class MainActivity : ComponentActivity() {
         groupeQualite = findViewById(R.id.groupe_qualite)
         groupeOrientation = findViewById(R.id.groupe_orientation)
         groupeFormat = findViewById(R.id.groupe_format)
+        caseSon = findViewById(R.id.case_son)
         panneau = findViewById(R.id.panneau)
         boutonDiffusion = findViewById(R.id.bouton_diffusion)
         texteEtat = findViewById(R.id.texte_etat)
@@ -171,6 +185,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+
+        // Son : demande l'accès au micro dès qu'on coche la case.
+        caseSon.setOnCheckedChangeListener { _, cochee ->
+            enregistrerReglages()
+            noteSon = null
+            if (cochee && !permissionAccordee(Manifest.permission.RECORD_AUDIO)) {
+                demandeMicro.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            rafraichirEcran()
         }
 
         boutonDiffusion.setOnClickListener {
@@ -229,6 +253,7 @@ class MainActivity : ComponentActivity() {
             relancerCameraRapide = false
             lierCamera()
         }
+        micro?.demarrer() // le micro s'arrête avec la caméra quand l'app passe en arrière-plan
         rafraichirEcran() // l'adresse IP a pu changer (autre Wi-Fi)
     }
 
@@ -240,10 +265,13 @@ class MainActivity : ComponentActivity() {
             cameraRapide = null
             relancerCameraRapide = true
         }
+        // En arrière-plan, Android coupe le micro : on s'arrête comme la caméra.
+        micro?.arreter()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        micro?.arreter()
         serveur?.arreter()
         decouverte?.arreter()
         streamer?.fermer()
@@ -300,6 +328,7 @@ class MainActivity : ComponentActivity() {
             val idBouton = VALEURS_BOUTONS.entries.firstOrNull { it.value == valeur }?.key ?: continue
             groupe.check(idBouton)
         }
+        caseSon.isChecked = reglages.getBoolean(CLE_SON, false)
     }
 
     /** Enregistre les boutons cochés. */
@@ -308,6 +337,7 @@ class MainActivity : ComponentActivity() {
         for ((cle, groupe) in groupesReglages()) {
             VALEURS_BOUTONS[groupe.checkedRadioButtonId]?.let { editeur.putString(cle, it) }
         }
+        editeur.putBoolean(CLE_SON, caseSon.isChecked)
         editeur.apply()
     }
 
@@ -581,7 +611,12 @@ class MainActivity : ComponentActivity() {
         val manquantes = permissionsManquantes()
         if (manquantes.isNotEmpty()) demandePermission.launch(manquantes)
 
-        val nouveauServeur = TcpServer(PORT, formatChoisi()) { ip ->
+        // Son : seulement si la case est cochée et le micro autorisé.
+        val avecSon = caseSon.isChecked && permissionAccordee(Manifest.permission.RECORD_AUDIO)
+        noteSon = if (caseSon.isChecked && !avecSon) getString(R.string.etat_son_refuse) else null
+        frequenceSon = if (avecSon) Micro.frequenceDisponible() else 0
+
+        val nouveauServeur = TcpServer(PORT, formatChoisi(), frequenceSon) { ip ->
             runOnUiThread {
                 ipClient = ip
                 if (ip == null) statistiques = null
@@ -597,6 +632,14 @@ class MainActivity : ComponentActivity() {
         }
         serveur = nouveauServeur
         decouverte = Decouverte(this, PORT).also { it.demarrer() } // le PC peut trouver le téléphone seul
+        if (avecSon) {
+            micro = Micro(nouveauServeur, frequenceSon) { raison ->
+                runOnUiThread {
+                    noteSon = getString(R.string.etat_erreur_micro, raison)
+                    rafraichirEcran()
+                }
+            }.also { it.demarrer() }
+        }
         enDiffusion = true
         statistiques = null
         notePlantage = null // message vu : on le retire
@@ -606,6 +649,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun arreterDiffusion() {
+        micro?.arreter()
+        micro = null
+        frequenceSon = 0
         serveur?.arreter()
         serveur = null
         decouverte?.arreter()
@@ -642,6 +688,7 @@ class MainActivity : ComponentActivity() {
                 groupe.getChildAt(i).isEnabled = !enDiffusion
             }
         }
+        caseSon.isEnabled = !enDiffusion
         for ((idBouton, fps) in BOUTONS_FPS) {
             findViewById<TextView>(idBouton).isEnabled = !enDiffusion && fps in fpsDisponibles
         }
@@ -659,13 +706,28 @@ class MainActivity : ComponentActivity() {
             }
         }
         var texte = if (noteFps != null && messageErreur == null) etat + "\n" + noteFps else etat
+        // Son : problème éventuel, sinon ce qui est envoyé (pendant la diffusion).
+        val ligneSon = noteSon ?: when {
+            !enDiffusion || frequenceSon == 0 -> null
+            ip != null -> getString(R.string.etat_son, if (frequenceSon == 44100) "44,1" else "${frequenceSon / 1000}")
+            else -> getString(R.string.etat_son_ancien_pc)
+        }
+        if (ligneSon != null) texte += "\n" + ligneSon
         notePlantage?.let { texte = it + "\n\n" + texte }
         texteEtat.text = texte
 
         val ipWifi = adresseIpLocale()
         val ligneWifi = if (ipWifi != null) getString(R.string.adresse_wifi, "$ipWifi:$PORT")
                         else getString(R.string.adresse_wifi_absente)
-        texteAdresse.text = ligneWifi + "\n" + getString(R.string.adresse_usb, PORT)
+        texteAdresse.text = ligneWifi + "\n" + getString(R.string.adresse_usb, PORT) + "\n\n" +
+            getString(R.string.version_app, versionApp())
+    }
+
+    /** Numéro de version de l'app (le même que celui du programme PC et de la release). */
+    private fun versionApp(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) {
+        "?"
     }
 
     /**
