@@ -5,7 +5,8 @@
 #
 # Il faut Python sur CE PC uniquement (celui qui fabrique le .exe).
 # Utilisation, dans PowerShell :
-#     powershell -ExecutionPolicy Bypass -File C:\Visiodroid\pc\windows\construire-exe.ps1
+#     powershell -ExecutionPolicy Bypass -File pc\windows\construire-exe.ps1
+#     (depuis PowerShell ouvert dans le dossier du projet)
 
 $ErrorActionPreference = 'Stop'
 $dossierPc = Split-Path -Parent $PSScriptRoot          # le dossier pc\

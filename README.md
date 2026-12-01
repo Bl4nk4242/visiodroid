@@ -11,15 +11,49 @@ Le projet a trois dossiers :
 | `pc/`      | Le programme du PC (Python). Il reçoit les images et les envoie dans une webcam virtuelle, utilisable dans Teams, Discord, Zoom, OBS, le navigateur… |
 | `docs/`    | La description technique du protocole réseau. |
 
-> **État actuel : phase 3.** Webcam virtuelle sous Windows 11 (via la caméra
-> virtuelle d'OBS) et sous Linux (via v4l2loopback), reconnexion
-> automatique, USB automatique, réglages mémorisés.
+> **Version 0.1 alpha.** Ce que sait faire Visiodroid :
+> - webcam virtuelle utilisable dans Discord, Teams, Zoom, le navigateur…
+>   (via la caméra virtuelle d'OBS sous Windows 11, via v4l2loopback sous Linux) ;
+> - vidéo **H.264** compressée par la puce du téléphone (ou images JPEG) ;
+> - jusqu'à **60 images/s**, en 480p, 720p ou 1080p, paysage ou portrait ;
+> - le PC **trouve le téléphone tout seul** sur le Wi-Fi ; USB possible ;
+> - reconnexion automatique, réglages mémorisés.
+>
+> Testé sur un Xiaomi Mi 10T (LineageOS), un Redmi Note 14 Pro+ 5G, Windows 11
+> et CachyOS. C'est une version alpha : signale les problèmes dans l'onglet
+> **Issues** du projet sur GitHub.
+
+## Démarrage rapide
+
+1. **Télécharge** les fichiers de la dernière version dans les
+   [Releases](https://github.com/Bl4nk4242/visiodroid/releases) :
+   - `Visiodroid-…-android.apk` pour le téléphone (Android 8 ou plus) ;
+   - `Visiodroid-…-windows.zip` pour un PC Windows 11.
+2. **Téléphone** : ouvre l'APK pour l'installer (Android demande d'autoriser
+   l'installation depuis cette source), puis lance **Visiodroid**.
+3. **PC Windows** : installe [OBS Studio](https://obsproject.com) (seulement
+   pour sa caméra virtuelle, inutile de le lancer), décompresse le .zip
+   (clic droit › **Extraire tout**) et lance `Visiodroid.exe`.
+   **PC Linux** : voir [Installer le programme PC](#2-installer-le-programme-pc).
+4. Le PC et le téléphone sur **le même Wi-Fi** : appuie sur **Démarrer**
+   dans l'app, puis sur **▶ Démarrer** dans la fenêtre du PC (laisse
+   l'adresse IP vide : le PC trouve le téléphone tout seul).
+5. Dans ton application de visio, choisis la webcam **« OBS Virtual Camera »**
+   (Windows) ou **« Visiodroid »** (Linux).
+
+La suite de ce document détaille l'installation (y compris pour compiler
+soi-même), l'utilisation et les problèmes fréquents.
 
 ---
 
 ## 1. Installer l'app sur le téléphone
 
-Il faut le faire une seule fois (et après chaque modification de l'app).
+**Le plus simple** : télécharge l'APK dans les [Releases](https://github.com/Bl4nk4242/visiodroid/releases) et
+ouvre-le sur le téléphone (voir le [Démarrage rapide](#démarrage-rapide)).
+
+Pour **compiler l'app soi-même** (pour la modifier), suis les étapes
+ci-dessous. Il faut le faire une seule fois (et après chaque modification
+de l'app).
 
 ### 1.1 Préparer le téléphone
 
@@ -35,8 +69,8 @@ Il faut le faire une seule fois (et après chaque modification de l'app).
 ### 1.2 Compiler et lancer l'app avec Android Studio
 
 1. Ouvre **Android Studio**.
-2. Menu **File › Open…**, choisis le dossier `C:\Visiodroid\android`
-   (le dossier `android`, pas `Visiodroid`), puis **OK**.
+2. Menu **File › Open…**, choisis le dossier `android` du projet
+   (pas le dossier du projet lui-même), puis **OK**.
    Si on te demande « Trust Project? », clique **Trust Project**.
 3. Attends la fin de la « synchronisation Gradle » (barre de progression en
    bas à droite). **La première fois, ça peut prendre 5 à 15 minutes** :
@@ -54,7 +88,8 @@ Ensuite l'app reste installée : tu peux la lancer depuis l'icône
 > l'Explorateur Windows) et le toucher dans l'app *Fichiers* pour l'installer.
 
 > En cas d'erreur rouge dans Android Studio, copie le message (onglet
-> **Build** en bas) et colle-le à Claude.
+> **Build** en bas) et joins-le à ton signalement dans l'onglet **Issues**
+> du projet sur GitHub.
 
 ---
 
@@ -68,20 +103,21 @@ ou télécharge-le sur <https://obsproject.com>. Visiodroid utilise seulement la
 
 #### Le plus simple : le programme tout prêt (Visiodroid.exe)
 
-Pas besoin d'installer Python. Le programme est fabriqué une fois, sur un PC
-qui a Python (ici, le tien), avec :
+Pas besoin d'installer Python : télécharge `Visiodroid-…-windows.zip` dans
+les [Releases](https://github.com/Bl4nk4242/visiodroid/releases), clic droit › **Extraire tout**, puis
+double-clic sur `Visiodroid.exe` (garde tout le dossier `Visiodroid` avec
+lui, le `.exe` seul ne suffit pas).
+
+Pour **fabriquer ce programme soi-même**, sur un PC qui a Python : ouvre
+PowerShell dans le dossier du projet et lance
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File C:\Visiodroid\pc\windows\construire-exe.ps1
+powershell -ExecutionPolicy Bypass -File pc\windows\construire-exe.ps1
 ```
 
-On obtient :
-
-- `C:\Visiodroid\pc\dist\Visiodroid\Visiodroid.exe` : le programme (garde
-  tout le dossier `Visiodroid` avec lui, le `.exe` seul ne suffit pas) ;
-- `C:\Visiodroid\pc\dist\Visiodroid-windows.zip` : le même dossier en une
-  archive, à copier sur un autre PC. Là-bas, clic droit › **Extraire tout**,
-  puis double-clic sur `Visiodroid.exe`.
+On obtient `pc\dist\Visiodroid\Visiodroid.exe` (le programme et son
+dossier) et `pc\dist\Visiodroid-windows.zip` (le même dossier en une archive,
+à copier sur un autre PC).
 
 Le raccourci du Bureau (voir [Utilisation](#avec-linterface-graphique-le-plus-simple))
 ouvre directement ce programme s'il existe.
@@ -95,7 +131,7 @@ ouvre directement ce programme s'il existe.
 1. **Python 3** : s'il n'est pas installé, ouvre PowerShell et tape
    `winget install Python.Python.3.13`, ou télécharge-le sur
    <https://www.python.org/downloads/>.
-2. Ouvre PowerShell dans le dossier `C:\Visiodroid\pc` et installe les
+2. Ouvre PowerShell dans le dossier `pc` du projet et installe les
    bibliothèques :
 
    ```powershell
@@ -143,11 +179,12 @@ Il apporte la commande `visiodroid`, et pacman gère les dépendances.
    ```
 
 2. Crée la webcam virtuelle (voir [Le module v4l2loopback](#le-module-v4l2loopback)).
-3. Copie le dossier `pc/` du projet sur la machine (clé USB, réseau…), par
-   exemple dans `~/visiodroid-pc`, puis :
+3. Récupère le projet complet (le paquet a besoin de tout le projet, pas
+   seulement du dossier `pc/`), puis construis et installe le paquet :
 
    ```bash
-   cd ~/visiodroid-pc/packaging/arch
+   git clone https://github.com/Bl4nk4242/visiodroid.git ~/visiodroid
+   cd ~/visiodroid/pc/packaging/arch
    makepkg -si
    ```
 
@@ -157,8 +194,8 @@ Il apporte la commande `visiodroid`, et pacman gère les dépendances.
 4. Ensuite, depuis n'importe quel dossier : `visiodroid --ip auto` (Wi-Fi)
    ou simplement `visiodroid` (USB).
 
-Après une mise à jour du code, recopie le dossier `pc/` puis refais
-`makepkg -sif` (`-f` force la reconstruction). Pour désinstaller :
+Pour mettre à jour : `git pull` dans `~/visiodroid`, puis refais
+`makepkg -sif` dans `pc/packaging/arch` (`-f` force la reconstruction). Pour désinstaller :
 `sudo pacman -R visiodroid`.
 
 ### Le module v4l2loopback
@@ -263,10 +300,14 @@ Linux, le périphérique `/dev/videoN`). Elle affiche l'état de la connexion,
 le débit reçu, un **aperçu** de l'image et un journal des messages. Les
 réglages sont **retenus** pour la fois suivante.
 
-- **Windows** : crée une fois pour toutes un raccourci sur le Bureau :
+- **Windows, avec le .zip** : double-clique sur `Visiodroid.exe`. Pour un
+  raccourci sur le Bureau : clic droit sur `Visiodroid.exe` › **Afficher
+  d'autres options › Envoyer vers › Bureau (créer un raccourci)**.
+- **Windows, avec le code source** : crée une fois pour toutes un raccourci
+  sur le Bureau, depuis PowerShell ouvert dans le dossier du projet :
 
   ```powershell
-  pwsh -ExecutionPolicy Bypass -File C:\Visiodroid\pc\windows\creer-raccourci.ps1
+  pwsh -ExecutionPolicy Bypass -File pc\windows\creer-raccourci.ps1
   ```
 
   Ensuite, double-clique sur **Visiodroid** sur le Bureau. (Ou, dans le

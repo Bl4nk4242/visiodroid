@@ -3,7 +3,8 @@
 #
 # Utilisation, dans le dossier pc/ :
 #     sh diagnostic-linux.sh
-# Puis copie TOUT ce qui s'affiche et colle-le à Claude.
+# Puis copie TOUT ce qui s'affiche et joins-le à ton signalement (onglet
+# « Issues » du projet sur GitHub).
 #
 # Le script ne modifie rien, sauf l'étape « chargement du module » qui
 # demande ton mot de passe (sudo) pour créer la webcam /dev/video10.
@@ -78,4 +79,4 @@ except Exception as erreur:
 FIN
 
 titre "Fin du diagnostic"
-echo "Copie tout le texte ci-dessus et colle-le à Claude."
+echo "Copie tout le texte ci-dessus et joins-le à ton signalement (onglet Issues sur GitHub)."

@@ -5,7 +5,8 @@
 #   - sinon, il ouvre interface.py avec Python.
 #
 # Utilisation (une seule fois), dans PowerShell :
-#     powershell -ExecutionPolicy Bypass -File C:\Visiodroid\pc\windows\creer-raccourci.ps1
+#     powershell -ExecutionPolicy Bypass -File pc\windows\creer-raccourci.ps1
+#     (depuis PowerShell ouvert dans le dossier du projet)
 
 $dossierPc = Split-Path -Parent $PSScriptRoot          # le dossier pc\
 $exe = Join-Path $dossierPc 'dist\Visiodroid\Visiodroid.exe'
