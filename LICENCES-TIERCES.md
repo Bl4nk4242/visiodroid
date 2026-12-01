@@ -18,6 +18,8 @@ Le programme Windows est fabriqué avec PyInstaller et embarque :
 | Autres bibliothèques fournies avec PyAV (dav1d, SVT-AV1, Opus, libiconv…) | — | licences libres (BSD, LGPL…) | voir le paquet PyAV |
 | OpenCV (`opencv-python`) | 5.1.0 | Apache-2.0 | https://github.com/opencv/opencv-python |
 | NumPy | 2.5.5 | BSD-3-Clause (et licences compatibles) | https://github.com/numpy/numpy |
+| sounddevice (son) | 0.5.6 | MIT | https://github.com/spatialaudio/python-sounddevice |
+| PortAudio (fourni avec sounddevice, `libportaudio64bit.dll`) | 19.7 | MIT | https://github.com/PortAudio/portaudio — compilation : https://github.com/spatialaudio/portaudio-binaries |
 | Python | 3.14 | PSF License | https://www.python.org |
 | Tcl/Tk (fenêtre) | 9.0 | licence BSD de Tcl/Tk | https://www.tcl-lang.org |
 | PyInstaller (chargeur du .exe) | 6.22.3 | GPL-2.0 ou ultérieure, avec exception pour le chargeur | https://github.com/pyinstaller/pyinstaller |
@@ -58,4 +60,7 @@ pyvirtualcam (GPL-2.0) pendant la construction.
 
 À installer séparément, sous leur propre licence : OBS Studio (GPL-2.0 ou
 ultérieure, caméra virtuelle de secours sous Windows), v4l2loopback (GPL-2.0, webcam
-virtuelle sous Linux), Android Platform Tools / adb (Apache-2.0, connexion USB).
+virtuelle sous Linux), Android Platform Tools / adb (Apache-2.0, connexion USB),
+VB-CABLE de VB-Audio (gratuit, « donationware », micro virtuel sous Windows),
+PipeWire / PulseAudio et leurs outils `pactl` et `pacat` (MIT / LGPL-2.1, son
+sous Linux).

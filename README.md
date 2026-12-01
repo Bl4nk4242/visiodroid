@@ -11,10 +11,13 @@ Le projet a trois dossiers :
 | `pc/`      | Le programme du PC (Python). Il reçoit les images et les envoie dans une webcam virtuelle, utilisable dans Teams, Discord, Zoom, OBS, le navigateur… |
 | `docs/`    | La description technique du protocole réseau. |
 
-> **Version 0.1 alpha.** Ce que sait faire Visiodroid :
+> **Version 0.3 alpha.** Ce que sait faire Visiodroid :
 > - webcam virtuelle utilisable dans Discord, Teams, Zoom, le navigateur…
 >   (sous Windows 11 : sa propre caméra, **sans OBS**, installée d'un clic ;
 >   sous Linux : via v4l2loopback) ;
+> - **le micro du téléphone** envoyé au PC : dans un micro virtuel pour la
+>   visio (Windows : avec VB-CABLE, gratuit ; Linux : micro « Visiodroid »
+>   créé tout seul), ou écouté sur les haut-parleurs du PC ;
 > - vidéo **H.264** compressée par la puce du téléphone (ou images JPEG) ;
 > - jusqu'à **60 images/s**, en 480p, 720p ou 1080p, paysage ou portrait ;
 > - le PC **trouve le téléphone tout seul** sur le Wi-Fi ; USB possible ;
@@ -44,6 +47,10 @@ Le projet a trois dossiers :
    l'adresse IP vide : le PC trouve le téléphone tout seul).
 5. Dans ton application de visio, choisis la webcam **« Visiodroid (Caméra
    virtuelle Windows) »** (Windows) ou **« Visiodroid »** (Linux).
+6. *Facultatif, pour le son* : coche **Envoyer le son (micro)** dans l'app
+   avant **Démarrer**, puis choisis le micro **« CABLE Output »** (Windows,
+   après avoir installé VB-CABLE) ou **« Visiodroid »** (Linux) dans ton
+   application de visio. Voir [Le son du téléphone](#le-son-du-téléphone).
 
 La suite de ce document détaille l'installation (y compris pour compiler
 soi-même), l'utilisation et les problèmes fréquents.
@@ -227,8 +234,11 @@ le code source, Visiodroid trouve ces fichiers tout seul.
 1. Installe Python, adb et le module de webcam virtuelle :
 
    ```bash
-   sudo apt install python3 python3-venv python3-pip python3-tk adb v4l2loopback-dkms
+   sudo apt install python3 python3-venv python3-pip python3-tk adb v4l2loopback-dkms pulseaudio-utils
    ```
+
+   (`pulseaudio-utils` fournit `pactl` et `pacat`, qui servent au son du
+   téléphone ; ils fonctionnent aussi avec PipeWire.)
 
 2. Crée la webcam virtuelle (voir [Le module v4l2loopback](#le-module-v4l2loopback)
    ci-dessous).
@@ -438,13 +448,56 @@ dans le PATH, dans `C:\platform-tools` et dans le SDK d'Android Studio).
 Si tu débranches puis rebranches le téléphone, il refait la liaison
 automatiquement.
 
+### Le son du téléphone
+
+Visiodroid peut aussi envoyer **le micro du téléphone** au PC (son mono,
+48 kHz, environ 0,1 s de retard). Dans l'app, coche **Envoyer le son
+(micro)** avant d'appuyer sur **Démarrer** ; Android demande la première
+fois l'autorisation d'utiliser le micro. Sur le PC, dans le cadre **Son du
+téléphone** de la fenêtre, deux cases :
+
+- **Envoyer dans le micro virtuel** (cochée par défaut) : le son arrive dans
+  un micro que tu choisis dans Discord, Teams, Zoom… comme un vrai micro ;
+- **Écouter le son sur le PC** : le son sort des haut-parleurs ou du casque
+  (pratique pour vérifier ; décoche-la pendant une visio, sinon les autres
+  t'entendent en écho).
+
+**Windows : installer VB-CABLE (une fois).** Windows ne sait pas créer de
+micro virtuel tout seul : Visiodroid utilise **VB-CABLE**, un pilote gratuit
+de VB-Audio (non fourni avec Visiodroid, à installer soi-même) :
+
+1. Dans la fenêtre de Visiodroid, clique sur **Télécharger VB-CABLE…** : la
+   page de VB-Audio s'ouvre.
+2. Télécharge le **VBCABLE Driver Pack** (fichier .zip), puis décompresse-le
+   (clic droit › **Extraire tout**).
+3. Clic droit sur **VBCABLE_Setup_x64.exe** › **Exécuter en tant
+   qu'administrateur**, puis **Install Driver**.
+4. **Redémarre** l'ordinateur, relance Visiodroid et clique sur **Vérifier** :
+   la ligne affiche « VB-CABLE installé ».
+5. Dans l'application de visio, choisis le micro **« CABLE Output (VB-Audio
+   Virtual Cable) »**.
+
+> Après l'installation, Windows choisit parfois **« CABLE Input »** comme
+> haut-parleur par défaut : tu n'entends alors plus rien sur le PC. Remets
+> tes haut-parleurs habituels dans *Paramètres › Système › Son › Sortie*.
+
+**Linux : rien à installer.** Au premier démarrage avec la case cochée,
+Visiodroid crée lui-même un micro **« Visiodroid »** (avec PipeWire ou
+PulseAudio, via les commandes `pactl` et `pacat`). Il reste disponible
+jusqu'à la fin de la session, même si le téléphone se déconnecte : choisis-le
+dans l'application de visio. (Il disparaît à la déconnexion de la session ;
+Visiodroid le recrée la fois suivante.)
+
+En ligne de commande : options `--micro-virtuel` et `--ecouter`.
+
 ### Coupures et reconnexion automatique
 
 Si le téléphone n'est pas encore prêt, ou si la connexion se coupe (app
 arrêtée ou passée en arrière-plan, écran éteint, Wi-Fi perdu, câble
 débranché…), **le programme ne s'arrête pas** : il réessaie toutes les
 2 secondes. Pendant ce temps, la webcam affiche « En attente du
-telephone… » (la mire avec la caméra Visiodroid), puis l'image revient dès que tu appuies de nouveau sur
+telephone… » (avec la caméra Visiodroid : une mire « En attente d'un
+signal »), puis l'image revient dès que tu appuies de nouveau sur
 **Démarrer** dans l'app. Inutile de relancer le programme, ni de changer de
 caméra dans Discord ou Teams.
 
@@ -469,6 +522,10 @@ python visiodroid.py --help
   --peripherique CHEMIN  Linux : webcam v4l2loopback à utiliser, ex. /dev/video10
   --camera CAMERA        Windows : visiodroid (sans OBS), obs, ou auto (par défaut :
                          la caméra Visiodroid si elle est installée, sinon celle d'OBS)
+  --micro-virtuel        envoie le son du téléphone dans le micro virtuel
+                         (Windows : « CABLE Output » de VB-CABLE ; Linux : « Visiodroid »)
+  --ecouter              joue le son du téléphone sur les haut-parleurs du PC
+  --version              affiche le numéro de version
 ```
 
 Exemple : webcam 1080p à 30 img/s avec aperçu :
@@ -509,6 +566,14 @@ bandes noires si besoin.
 | 60 img/s grisé | Choisis le format H.264. Sinon, la caméra ne le permet pas à cette résolution : essaie 720p, ou l'autre caméra. |
 | Image sombre à 60 img/s | Normal dans une pièce peu éclairée (voir « 60 img/s » plus haut) : allume la lumière ou repasse à 30 img/s. |
 | Image couchée sur le côté à 60 img/s | Le programme PC est trop ancien : mets-le à jour. |
+| « Données invalides reçues (taille d'image annoncée : 1448297523 octets) », ou dans l'app « Son activé : il faut un programme PC à jour » | Le son demande un programme PC 0.3 ou plus récent : mets-le à jour, ou décoche **Envoyer le son (micro)** dans l'app. |
+| « Le téléphone n'envoie pas de son » | Coche **Envoyer le son (micro)** dans l'app, puis appuie sur **Arrêter** et **Démarrer**. |
+| Dans l'app : « Son : accès au micro refusé » | Autorise le micro : *Paramètres › Applis › Visiodroid › Autorisations › Micro*. |
+| La case « Envoyer dans le micro virtuel » est grisée (Windows) | VB-CABLE n'est pas installé : voir [Le son du téléphone](#le-son-du-téléphone). Après l'installation, redémarre le PC puis clique **Vérifier**. |
+| Plus aucun son sur le PC après l'installation de VB-CABLE | Windows a pris « CABLE Input » comme haut-parleur : remets tes haut-parleurs dans *Paramètres › Système › Son › Sortie*. |
+| Les autres entendent un écho | Décoche **Écouter le son sur le PC**, ou utilise un casque. |
+| « Son : la commande « pactl » est introuvable » (Linux) | Installe `libpulse` (Arch/CachyOS) ou `pulseaudio-utils` (Ubuntu/Debian). Avec PipeWire, il faut aussi `pipewire-pulse` (présent par défaut sur la plupart des distributions). |
+| Le micro « Visiodroid » n'apparaît pas dans l'application (Linux) | Démarre d'abord Visiodroid avec la case cochée, puis ferme et rouvre l'application de visio. |
 
 Le fonctionnement technique est décrit dans [docs/protocole.md](docs/protocole.md).
 
