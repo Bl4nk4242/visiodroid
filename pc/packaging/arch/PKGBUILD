@@ -30,6 +30,8 @@ depends=(
     'python-av'         # décodage de la vidéo H.264 (PyAV, avec FFmpeg)
     'tk'                # interface graphique (Tkinter)
     'polkit'            # pkexec : crée la webcam au lancement si elle manque
+    'libpulse'          # pactl et pacat : micro virtuel « Visiodroid » et écoute du son
+                        # (fonctionne avec PipeWire, via pipewire-pulse, ou PulseAudio)
 )
 makedepends=('python-pip')
 install=visiodroid.install   # crée la webcam virtuelle dès l'installation

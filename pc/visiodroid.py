@@ -106,8 +106,9 @@ def lire_arguments():
     analyseur.add_argument(
         "--micro-virtuel",
         action="store_true",
-        help="Windows : envoie le son du téléphone dans le micro virtuel VB-CABLE "
-             "(à choisir sous le nom « CABLE Output » dans l'application de visio)",
+        help="envoie le son du téléphone dans un micro virtuel, à choisir dans l'application de "
+             "visio : « CABLE Output » sous Windows (VB-CABLE, à installer), « Visiodroid » sous "
+             "Linux (créé tout seul)",
     )
     return analyseur.parse_args()
 

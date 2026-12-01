@@ -145,6 +145,8 @@ class Moteur:
                 webcam = self._ouvrir_webcam(largeur, hauteur)
                 sorties.append(webcam)
             sorties.extend(sorties_en_plus)
+            if r.micro_virtuel and sys.platform.startswith("linux"):
+                self._preparer_micro_linux()
 
             attente = image_attente(largeur, hauteur, "En attente du telephone...")
             # Adresse actuelle du téléphone (None = à chercher sur le Wi-Fi).
@@ -313,20 +315,9 @@ class Moteur:
 
     def _ouvrir_sortie_son(self, sortie):
         """Ouvre une sortie son (haut-parleurs ou micro virtuel) ; None en cas de problème."""
-        from son import ErreurSon, LecteurSon, MICRO_VB_CABLE, trouver_vb_cable
+        from son import ErreurSon, nom_micro_virtuel, ouvrir_sortie
         try:
-            if sortie == "ecouter":
-                appareil = None  # la sortie audio par défaut de l'ordinateur
-            elif sys.platform == "win32":
-                appareil = trouver_vb_cable()
-                if appareil is None:
-                    raise ErreurSon(
-                        "VB-CABLE n'est pas installé : impossible d'envoyer le son dans le micro virtuel.\n"
-                        "  Installe-le (bouton « Télécharger VB-CABLE » ou https://vb-audio.com/Cable/), "
-                        "redémarre l'ordinateur, puis relance Visiodroid.")
-            else:
-                raise ErreurSon("Le micro virtuel n'est pas encore disponible sous Linux.")
-            lecteur = LecteurSon(self.frequence_son, appareil)
+            lecteur = ouvrir_sortie(self.frequence_son, sortie)
         except ErreurSon as erreur:
             self._message(f"Son : {erreur}")
             return None
@@ -334,9 +325,22 @@ class Moteur:
             self._message(f"Son joué sur « {lecteur.nom} ».")
         else:
             self._message(f"Son envoyé dans le micro virtuel : dans l'application de visio, "
-                          f"choisis le micro « {MICRO_VB_CABLE} ».")
+                          f"choisis le micro « {nom_micro_virtuel()} ».")
         self._sorties_son[sortie] = lecteur
         return lecteur
+
+    def _preparer_micro_linux(self):
+        """
+        Linux : crée le micro « Visiodroid » dès le démarrage, pour pouvoir le
+        choisir dans l'application de visio avant même que le son arrive.
+        """
+        from son import ErreurSon, NOM_MICRO_LINUX, preparer_micro_linux
+        try:
+            if preparer_micro_linux():
+                self._message(f"Micro virtuel « {NOM_MICRO_LINUX} » créé : choisis-le dans l'application de visio.")
+        except ErreurSon as erreur:
+            self._message(f"Son : impossible de créer le micro virtuel. {erreur}")
+            self.reglages.micro_virtuel = False
 
     def _fermer_sortie_son(self, sortie):
         lecteur = self._sorties_son.pop(sortie, None)
