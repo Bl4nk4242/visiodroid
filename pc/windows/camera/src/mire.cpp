@@ -14,6 +14,7 @@ const Lettre POLICE[] = {
     {'A', {0b01110, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001}},
     {'D', {0b11110, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11110}},
     {'E', {0b11111, 0b10000, 0b10000, 0b11110, 0b10000, 0b10000, 0b11111}},
+    {'G', {0b01110, 0b10001, 0b10000, 0b10111, 0b10001, 0b10001, 0b01111}},
     {'H', {0b10001, 0b10001, 0b10001, 0b11111, 0b10001, 0b10001, 0b10001}},
     {'I', {0b01110, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b01110}},
     {'L', {0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b10000, 0b11111}},
@@ -26,6 +27,7 @@ const Lettre POLICE[] = {
     {'T', {0b11111, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100, 0b00100}},
     {'U', {0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01110}},
     {'V', {0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b01010, 0b00100}},
+    {'\'', {0b00100, 0b00100, 0b01000, 0b00000, 0b00000, 0b00000, 0b00000}},
 };
 
 const uint8_t* formeLettre(char c) {
@@ -44,6 +46,8 @@ void remplir(uint8_t* bgra, UINT32 largeur, UINT32 hauteur, int x0, int y0, int 
 }
 
 // Écrit un texte centré horizontalement, en blanc avec une ombre noire.
+// Le texte est dessiné à l'envers (en miroir) : les applications de visio
+// retournent l'aperçu de sa propre caméra, il s'y lit donc à l'endroit.
 void ecrire(uint8_t* bgra, UINT32 largeur, UINT32 hauteur, const char* texte, int yHaut, int taille) {
     int n = 0;
     while (texte[n]) n++;
@@ -57,9 +61,12 @@ void ecrire(uint8_t* bgra, UINT32 largeur, UINT32 hauteur, const char* texte, in
             if (!forme) continue;
             for (int ligne = 0; ligne < 7; ligne++)
                 for (int col = 0; col < 5; col++)
-                    if (forme[ligne] & (0b10000 >> col))
-                        remplir(bgra, largeur, hauteur, x0 + i * pasLettre + col * taille + decalage,
+                    if (forme[ligne] & (0b10000 >> col)) {
+                        const int xEndroit = x0 + i * pasLettre + col * taille;
+                        const int xMiroir = static_cast<int>(largeur) - xEndroit - taille;
+                        remplir(bgra, largeur, hauteur, xMiroir + decalage,
                                 yHaut + ligne * taille + decalage, taille, taille, c, c, c);
+                    }
         }
     }
 }
@@ -88,13 +95,13 @@ void dessinerMire(uint8_t* bgra, UINT32 largeur, UINT32 hauteur, uint64_t numero
     const int x = pos < course ? pos : 2 * course - pos;
     remplir(bgra, largeur, hauteur, x, static_cast<int>(hauteur) - cote - cote / 2, cote, cote, 255, 255, 255);
 
-    // Le nom de la caméra et « MIRE DE TEST ».
+    // Le nom de la caméra et « EN ATTENTE D'UN SIGNAL ».
     // (Le titre occupe environ 60 % de la largeur ; une lettre = 6 « pixels » de police.)
     const int titre = static_cast<int>(largeur) / 100 > 1 ? static_cast<int>(largeur) / 100 : 1;
     const int sousTitre = titre / 2 > 1 ? titre / 2 : 1;
     const int haut = static_cast<int>(hauteur) / 5;
     ecrire(bgra, largeur, hauteur, "VISIODROID", haut, titre);
-    ecrire(bgra, largeur, hauteur, "MIRE DE TEST", haut + 9 * titre, sousTitre);
+    ecrire(bgra, largeur, hauteur, "EN ATTENTE D'UN SIGNAL", haut + 9 * titre, sousTitre);
 }
 
 // NV12 : d'abord la luminosité (Y) de chaque pixel, puis la couleur (U, V)
