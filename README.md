@@ -514,7 +514,7 @@ Le fonctionnement technique est décrit dans [docs/protocole.md](docs/protocole.
 
 ## Licence
 
-Visiodroid — Copyright (C) 2026 Bl4nk_
+Visiodroid — Copyright (C) 2026 Bl4nk4242
 
 Visiodroid est un logiciel libre : tu peux le redistribuer et le modifier
 selon les termes de la **GNU General Public License**, version 2 ou (à ton

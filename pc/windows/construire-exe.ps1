@@ -55,6 +55,10 @@ if ($LASTEXITCODE -ne 0) { Write-Error "La fabrication du programme a echoue (vo
 # OpenCV livre de quoi lire des fichiers video (39 Mo) : Visiodroid n'en a pas besoin.
 Get-ChildItem (Join-Path $dossierPc 'dist\Visiodroid\_internal\cv2') -Filter 'opencv_videoio_ffmpeg*.dll' |
     Remove-Item
+# Fichiers Python precompiles copies avec les licences de PyAV : inutiles, et ils
+# contiennent le chemin de Python sur le PC qui fabrique (nom de session Windows).
+Get-ChildItem (Join-Path $dossierPc 'dist\Visiodroid\_internal') -Directory -Recurse -Filter '__pycache__' |
+    Remove-Item -Recurse
 
 # Licence de Visiodroid (GPL) et liste des composants tiers, a joindre au programme.
 Copy-Item (Join-Path $dossierPc '..\LICENSE') (Join-Path $dossierPc 'dist\Visiodroid\LICENSE.txt')

@@ -39,6 +39,9 @@ a = Analysis(
 )
 # OpenCV livre de quoi lire des fichiers vidéo (39 Mo) : Visiodroid n'en a pas besoin.
 a.binaries = [x for x in a.binaries if "opencv_videoio_ffmpeg" not in x[0]]
+# Fichiers Python précompilés copiés avec les licences de PyAV : inutiles, et ils
+# contiennent le chemin de Python sur le PC qui fabrique (nom de session Windows).
+a.datas = [x for x in a.datas if "__pycache__" not in x[0]]
 
 pyz = PYZ(a.pure)
 exe = EXE(
