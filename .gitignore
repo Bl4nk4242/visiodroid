@@ -22,3 +22,6 @@ venv/
 # Programme Windows (.exe) fabriqué par pc/windows/construire-exe.ps1
 pc/dist/
 pc/build/
+
+# Caméra virtuelle Windows (C++) : fichiers de compilation
+pc/windows/camera/build/
