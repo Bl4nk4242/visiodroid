@@ -143,6 +143,50 @@ Wi-Fi d'ignorer ces messages pour économiser la batterie.
 - Si le PC ferme la connexion, le téléphone s'en aperçoit au prochain envoi
   et attend un nouveau PC.
 
+## Sur le PC : caméra Visiodroid de Windows 11
+
+Cette partie ne concerne pas le téléphone. Sous Windows 11, la caméra
+« Visiodroid (Caméra virtuelle Windows) » est un module (`VisiodroidCam.dll`,
+code dans `pc/windows/camera`) que Windows charge dans son service caméra
+(*Frame Server*) dès qu'une application l'utilise. Le programme PC lui passe
+les images par une **zone de mémoire partagée**.
+
+- **Nom** : `Global\VisiodroidCamera` (ou `Local\VisiodroidCamera` si le
+  module n'a pas le droit de créer un nom global). C'est le **module** qui la
+  crée, à l'ouverture de la caméra ; le programme PC l'ouvre ensuite (il
+  réessaie toutes les 0,5 s tant qu'elle n'existe pas).
+- **Taille** : 4096 octets d'en-tête, puis deux **cases** d'image de
+  1920 × 1080 × 3/2 = 3 110 400 octets chacune.
+- **Images** : au format **I420** (le plan Y, puis U, puis V en quart de
+  taille), à la taille demandée par l'application de visio.
+
+En-tête (entiers « petit-boutistes », 56 octets utilisés) :
+
+| Octets | Champ | Écrit par | Rôle |
+|--------|-------|-----------|------|
+| 0–3 | `magie` | module | `0x43445356` (« VSDC ») : zone prête |
+| 4–7 | `version` | module | `1` |
+| 8–19 | `largeur_voulue`, `hauteur_voulue`, `ips_voulu` | module | format choisi par l'application de visio |
+| 20–23 | `pc_actif` | PC | `1` pendant l'envoi, `0` à l'arrêt (retour immédiat à la mire) |
+| 24–31 | `lectures` | module | +1 à chaque image servie à l'application |
+| 32–39 | `numero` | PC | +1 à chaque image déposée |
+| 40–47 | `largeur[2]` | PC | largeur de l'image de chaque case |
+| 48–55 | `hauteur[2]` | PC | hauteur de l'image de chaque case |
+
+Déroulement :
+
+1. Le PC remplit la case `(numero + 1) % 2` (celle que le module ne lit pas),
+   y note la taille, met `pc_actif` à 1, puis augmente `numero` : l'image est
+   « publiée ».
+2. Le module lit la case `numero % 2`, puis relit `numero` : s'il a augmenté
+   de 2 ou plus pendant la copie (le PC a pu réécrire cette case), il
+   recommence. Il ne sert donc jamais une image à moitié écrite. Il la convertit en NV12 ou RGB32 selon le format demandé.
+3. Le module montre sa **mire** si `pc_actif` vaut 0, si la dernière image
+   date de plus d'une seconde, ou si sa taille n'est pas celle demandée.
+4. Le PC ne prépare d'images que si `lectures` a changé depuis moins d'une
+   seconde : quand aucune application ne regarde, il ne travaille pas pour
+   rien.
+
 ## Pistes pour la suite
 
 - La vidéo H.265 (format `2`) : environ 30 % de données en moins, mais plus

@@ -25,6 +25,21 @@ Le programme Windows est fabriqué avec PyInstaller et embarque :
 Les textes de licence de la plupart de ces composants sont aussi présents
 dans le dossier `_internal` du programme (dossiers `*.dist-info`).
 
+### Caméra Visiodroid (`VisiodroidCam.dll`, `VisiodroidCamera.exe`)
+
+La caméra virtuelle Windows 11 est écrite pour Visiodroid (GPL-2.0 ou
+ultérieure) et n'embarque aucun code tiers. Elle utilise seulement des
+fonctions fournies par Windows (Media Foundation, WRL) et la bibliothèque
+C++ de Microsoft Visual C++, intégrée au fichier comme le permet sa licence.
+
+Son fonctionnement s'inspire de deux exemples publiés sous licence MIT,
+merci à leurs auteurs :
+
+| Exemple | Auteur | Licence | Adresse |
+|---|---|---|---|
+| VCamSample | Simon Mourier | MIT | https://github.com/smourier/VCamSample |
+| VirtualCamera (exemples Windows) | Microsoft | MIT | https://github.com/microsoft/Windows-Camera |
+
 ## App Android
 
 | Composant | Licence | Code source |
@@ -42,5 +57,5 @@ pyvirtualcam (GPL-2.0) pendant la construction.
 ## Logiciels utilisés mais non fournis
 
 À installer séparément, sous leur propre licence : OBS Studio (GPL-2.0 ou
-ultérieure, caméra virtuelle sous Windows), v4l2loopback (GPL-2.0, webcam
+ultérieure, caméra virtuelle de secours sous Windows), v4l2loopback (GPL-2.0, webcam
 virtuelle sous Linux), Android Platform Tools / adb (Apache-2.0, connexion USB).

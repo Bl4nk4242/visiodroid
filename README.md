@@ -13,7 +13,8 @@ Le projet a trois dossiers :
 
 > **Version 0.1 alpha.** Ce que sait faire Visiodroid :
 > - webcam virtuelle utilisable dans Discord, Teams, Zoom, le navigateur…
->   (via la caméra virtuelle d'OBS sous Windows 11, via v4l2loopback sous Linux) ;
+>   (sous Windows 11 : sa propre caméra, **sans OBS**, installée d'un clic ;
+>   sous Linux : via v4l2loopback) ;
 > - vidéo **H.264** compressée par la puce du téléphone (ou images JPEG) ;
 > - jusqu'à **60 images/s**, en 480p, 720p ou 1080p, paysage ou portrait ;
 > - le PC **trouve le téléphone tout seul** sur le Wi-Fi ; USB possible ;
@@ -32,16 +33,17 @@ Le projet a trois dossiers :
      démarre un peu plus vite).
 2. **Téléphone** : ouvre l'APK pour l'installer (Android demande d'autoriser
    l'installation depuis cette source), puis lance **Visiodroid**.
-3. **PC Windows** : installe [OBS Studio](https://obsproject.com) (seulement
-   pour sa caméra virtuelle, inutile de le lancer), puis double-clique sur
-   `Visiodroid-…-windows.exe`. (Avec le .zip : clic droit › **Extraire
-   tout**, puis lance `Visiodroid.exe`.)
+3. **PC Windows** : double-clique sur `Visiodroid-…-windows.exe` (avec le
+   .zip : clic droit › **Extraire tout**, puis lance `Visiodroid.exe`). La
+   première fois, clique sur **Installer…** à côté de « Caméra Visiodroid non
+   installée » et accepte la demande de Windows (voir
+   [La caméra Visiodroid](#la-caméra-visiodroid-windows-11-sans-obs)).
    **PC Linux** : voir [Installer le programme PC](#2-installer-le-programme-pc).
 4. Le PC et le téléphone sur **le même Wi-Fi** : appuie sur **Démarrer**
    dans l'app, puis sur **▶ Démarrer** dans la fenêtre du PC (laisse
    l'adresse IP vide : le PC trouve le téléphone tout seul).
-5. Dans ton application de visio, choisis la webcam **« OBS Virtual Camera »**
-   (Windows) ou **« Visiodroid »** (Linux).
+5. Dans ton application de visio, choisis la webcam **« Visiodroid (Caméra
+   virtuelle Windows) »** (Windows) ou **« Visiodroid »** (Linux).
 
 La suite de ce document détaille l'installation (y compris pour compiler
 soi-même), l'utilisation et les problèmes fréquents.
@@ -99,10 +101,6 @@ Ensuite l'app reste installée : tu peux la lancer depuis l'icône
 
 ### Windows 11
 
-Dans tous les cas, il faut **OBS Studio** : `winget install OBSProject.OBSStudio`,
-ou télécharge-le sur <https://obsproject.com>. Visiodroid utilise seulement la
-*caméra virtuelle* installée avec OBS : **inutile de lancer OBS** ensuite.
-
 #### Le plus simple : le programme tout prêt (Visiodroid.exe)
 
 Pas besoin d'installer Python. Dans les [Releases](https://github.com/Bl4nk4242/visiodroid/releases),
@@ -146,8 +144,83 @@ ouvre directement ce programme s'il existe.
    python -m pip install -r requirements.txt
    ```
 
-Dans les applications (Teams, Discord, Zoom…), la webcam s'appelle
-**« OBS Virtual Camera »**.
+3. Pour la caméra Visiodroid, il faut aussi la fabriquer (voir
+   [Fabriquer la caméra soi-même](#fabriquer-la-caméra-soi-même)) ; sinon,
+   utilise la caméra d'OBS.
+
+#### La caméra Visiodroid (Windows 11, sans OBS)
+
+Visiodroid apporte sa propre webcam virtuelle, que Windows 11 présente aux
+applications comme une vraie caméra. Elle s'installe **une seule fois**,
+depuis la fenêtre de Visiodroid :
+
+1. Dans le cadre *Webcam virtuelle*, choisis **Caméra : Visiodroid** (marquée
+   « non installée » tant qu'elle ne l'est pas).
+2. Clique sur **Installer…** à côté de « Caméra Visiodroid non installée ».
+3. Windows demande l'accord d'un administrateur : clique **Oui**. Une fenêtre
+   noire s'ouvre un instant, puis la ligne affiche « Caméra Visiodroid
+   installée ».
+
+Dans les applications (Teams, Discord, Zoom, le navigateur…), la webcam
+s'appelle **« Visiodroid (Caméra virtuelle Windows) »**. Elle reste installée
+même quand Visiodroid est fermé : elle affiche alors une **mire** (bandes de
+couleur et « VISIODROID ») au lieu de l'image du téléphone.
+
+- **Taille et images/s** : c'est l'application de visio qui les choisit
+  (480p, 720p ou 1080p, 30 ou 60 img/s) ; Visiodroid adapte l'image du
+  téléphone. Les champs *Résolution*, *Images/s* et *Format portrait* sont
+  donc grisés.
+- **Mise à jour** : après avoir téléchargé une nouvelle version de
+  Visiodroid, la ligne peut afficher « Nouvelle version de la caméra
+  disponible » : clique sur **Mettre à jour…**.
+- **Désinstallation** : bouton **Désinstaller…**. Visiodroid enlève la
+  caméra et le dossier `C:\Program Files\Visiodroid`.
+- Elle fonctionne **seulement sous Windows 11** (la fonction de Windows
+  utilisée n'existe pas sous Windows 10). Sous Windows 10, ou en cas de
+  souci, choisis **Caméra : OBS** (voir ci-dessous).
+
+> Pendant l'installation ou la mise à jour, Windows redémarre son service
+> caméra : une application qui filme à ce moment-là perd l'image quelques
+> secondes.
+
+#### La caméra d'OBS (solution de secours)
+
+Visiodroid sait aussi utiliser la caméra virtuelle installée avec **OBS
+Studio** : installe-le avec `winget install OBSProject.OBSStudio`, ou
+télécharge-le sur <https://obsproject.com> (**inutile de lancer OBS**
+ensuite). Dans la fenêtre de Visiodroid, choisis **Caméra : OBS**. Dans les
+applications, la webcam s'appelle alors **« OBS Virtual Camera »**. Avec
+cette caméra, choisis dans Visiodroid la même résolution, les mêmes
+images/s et la même tenue que dans l'app.
+
+#### Fabriquer la caméra soi-même
+
+La caméra est écrite en C++ (dossier `pc/windows/camera`). Pour la fabriquer,
+il faut les **Build Tools de Visual Studio 2022** (avec « Développement
+Desktop en C++ ») et **CMake** :
+
+```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools Kitware.CMake
+```
+
+(Dans l'installateur des Build Tools, coche **Développement Desktop en C++**.)
+Ensuite, `construire-exe.ps1` fabrique la caméra et la range dans le
+programme tout seul. Pour la fabriquer à part, depuis le dossier du projet :
+
+```powershell
+cmake -S pc\windows\camera -B pc\windows\camera\build -G "Visual Studio 17 2022" -A x64
+```
+
+```powershell
+cmake --build pc\windows\camera\build --config Release
+```
+
+On obtient, dans `pc\windows\camera\build\Release` : `VisiodroidCam.dll`
+(la caméra), `VisiodroidCamera.exe` (l'outil d'installation, que le bouton
+**Installer…** lance ; utilisable aussi à la main :
+`VisiodroidCamera.exe installer` ou `desinstaller`) et `VisiodroidEssai.exe`
+(un outil de vérification pour les développeurs). Lancé avec Python depuis
+le code source, Visiodroid trouve ces fichiers tout seul.
 
 ### Linux (Ubuntu, Debian, Mint…)
 
@@ -296,15 +369,18 @@ envoyés. Tes choix sont **retenus** pour le prochain lancement.
 > (sinon l'image arrive couchée sur le côté en mode portrait).
 
 Sur le PC, lance le programme **avec la même résolution que dans l'app**
-(par défaut 720p). Ensuite, dans Teams, Discord, Zoom ou le navigateur,
-choisis la webcam **« OBS Virtual Camera »** (Windows) ou **« Visiodroid »**
-(Linux).
+(par défaut 720p ; avec la caméra Visiodroid sous Windows, c'est
+l'application de visio qui choisit). Ensuite, dans Teams, Discord, Zoom ou
+le navigateur, choisis la webcam **« Visiodroid (Caméra virtuelle
+Windows) »** (ou « OBS Virtual Camera » si tu utilises la caméra d'OBS)
+sous Windows, **« Visiodroid »** sous Linux.
 
 ### Avec l'interface graphique (le plus simple)
 
 Une fenêtre regroupe tous les réglages : Wi-Fi ou USB, adresse IP, port,
-résolution, images/s, effet miroir, format portrait, webcam virtuelle oui/non (et, sous
-Linux, le périphérique `/dev/videoN`). Elle affiche l'état de la connexion,
+résolution, images/s, effet miroir, format portrait, webcam virtuelle oui/non (sous
+Windows, le choix entre la caméra Visiodroid et celle d'OBS, avec les boutons
+pour installer la caméra Visiodroid ; sous Linux, le périphérique `/dev/videoN`). Elle affiche l'état de la connexion,
 le débit reçu, un **aperçu** de l'image et un journal des messages. Les
 réglages sont **retenus** pour la fois suivante.
 
@@ -368,7 +444,7 @@ Si le téléphone n'est pas encore prêt, ou si la connexion se coupe (app
 arrêtée ou passée en arrière-plan, écran éteint, Wi-Fi perdu, câble
 débranché…), **le programme ne s'arrête pas** : il réessaie toutes les
 2 secondes. Pendant ce temps, la webcam affiche « En attente du
-telephone… », puis l'image revient dès que tu appuies de nouveau sur
+telephone… » (la mire avec la caméra Visiodroid), puis l'image revient dès que tu appuies de nouveau sur
 **Démarrer** dans l'app. Inutile de relancer le programme, ni de changer de
 caméra dans Discord ou Teams.
 
@@ -391,6 +467,8 @@ python visiodroid.py --help
   --apercu               affiche aussi le flux dans une fenêtre
   --sans-webcam          fenêtre d'aperçu seulement, sans webcam virtuelle (test)
   --peripherique CHEMIN  Linux : webcam v4l2loopback à utiliser, ex. /dev/video10
+  --camera CAMERA        Windows : visiodroid (sans OBS), obs, ou auto (par défaut :
+                         la caméra Visiodroid si elle est installée, sinon celle d'OBS)
 ```
 
 Exemple : webcam 1080p à 30 img/s avec aperçu :
@@ -416,7 +494,12 @@ bandes noires si besoin.
 | « Le téléphone ne répond pas » | PC et téléphone sur le même Wi-Fi ? Certaines box « invités » isolent les appareils : utilise l'USB. Sur Android 17+, autorise **Appareils à proximité** pour Visiodroid (*Paramètres › Applis › Visiodroid › Autorisations*). |
 | « Le téléphone a fermé la connexion » | L'app a arrêté de diffuser : appuie sur **Démarrer**. Le programme se reconnecte tout seul. |
 | « Plus d'image reçue depuis 10 s » | Garde l'app Visiodroid au premier plan, écran allumé. Le programme se reconnecte dès que l'app diffuse de nouveau. |
-| « Caméra virtuelle introuvable » (Windows) | Installe OBS Studio. S'il est installé : ouvre-le une fois, clique « Démarrer la caméra virtuelle » puis « Arrêter », et ferme-le. |
+| « La caméra virtuelle « Visiodroid » n'est pas installée » | Clique sur **Installer…** dans la fenêtre (voir [La caméra Visiodroid](#la-caméra-visiodroid-windows-11-sans-obs)), ou choisis **Caméra : OBS**. |
+| « L'outil d'installation de la caméra est introuvable » | Le programme a été lancé depuis le code source sans fabriquer la caméra : voir [Fabriquer la caméra soi-même](#fabriquer-la-caméra-soi-même), ou utilise le `.exe` des Releases. |
+| « Opération annulée (l'accord administrateur a été refusé) » | Il faut cliquer **Oui** dans la fenêtre de Windows. Sur un PC professionnel sans droits d'administrateur, demande au service informatique, ou utilise la caméra d'OBS. |
+| La webcam « Visiodroid (Caméra virtuelle Windows) » n'apparaît pas dans l'application | Ferme complètement l'application de visio puis rouvre-la (certaines ne regardent la liste des caméras qu'au démarrage). Vérifie que la fenêtre de Visiodroid affiche « Caméra Visiodroid installée ». Windows 10 n'est pas pris en charge. |
+| La caméra Visiodroid montre la mire au lieu du téléphone | Visiodroid doit être lancé avec **▶ Démarrer**, *Caméra : Visiodroid* choisie, et le téléphone connecté (état « Connecté »). L'image arrive environ une seconde après. |
+| « Caméra virtuelle introuvable » (Windows) | (Caméra d'OBS) Installe OBS Studio. S'il est installé : ouvre-le une fois, clique « Démarrer la caméra virtuelle » puis « Arrêter », et ferme-le. |
 | « La caméra virtuelle d'OBS est déjà utilisée » | La caméra virtuelle est déjà démarrée dans OBS : arrête-la, ou ferme OBS. |
 | « Caméra virtuelle introuvable » (Linux) | Charge le module v4l2loopback (voir plus haut). |
 | Webcam virtuelle absente après une mise à jour de CachyOS | Le module v4l2loopback n'a pas été reconstruit pour le nouveau noyau. Finis la mise à jour (`sudo pacman -Syu`), vérifie que les en-têtes du noyau sont installés (`sudo pacman -S --needed linux-cachyos-headers`), puis redémarre l'ordinateur. |

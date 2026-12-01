@@ -4,7 +4,7 @@
 #   VisiodroidCam.dll     : le module caméra, chargé par le service caméra de Windows ;
 #   VisiodroidCamera.exe  : l'outil qui l'installe ou le désinstalle.
 #
-# Fabrication (voir construire-camera.ps1) :
+# Fabrication (faite aussi par pc/windows/construire-exe.ps1), depuis ce dossier :
 #   cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 #   cmake --build build --config Release
 
