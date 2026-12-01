@@ -42,12 +42,14 @@ Write-Host "3/5 Fabrication du programme (1 a 2 minutes)..."
 # --collect-all  : pyvirtualcam (lien avec la camera d'OBS) et av (decodage H.264,
 #                  avec FFmpeg) contiennent des modules natifs a embarquer en entier
 # --add-data     : icones, utilisees par la fenetre (et la camera Visiodroid)
+# --exclude-module PIL : Pillow, parfois installe sur le PC, inutile a Visiodroid
 $ico = Join-Path $dossierPc 'visiodroid.ico'
 $png = Join-Path $dossierPc 'visiodroid.png'
 py -m PyInstaller --noconfirm --clean --log-level WARN `
     --name Visiodroid --windowed --icon $ico `
     --add-data "${ico};." --add-data "${png};." `
     --collect-all pyvirtualcam --collect-all av @ajoutsCamera `
+    --exclude-module PIL `
     --distpath dist --workpath build --specpath build `
     (Join-Path $dossierPc 'interface.py')
 if ($LASTEXITCODE -ne 0) { Write-Error "La fabrication du programme a echoue (voir les messages ci-dessus)."; exit 1 }

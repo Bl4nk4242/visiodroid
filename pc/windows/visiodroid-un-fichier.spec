@@ -36,6 +36,8 @@ a = Analysis(
     datas=datas,
     binaries=binaries,
     hiddenimports=imports_caches,
+    # Pillow (images) : parfois installé sur le PC, mais Visiodroid ne s'en sert pas.
+    excludes=["PIL"],
 )
 # OpenCV livre de quoi lire des fichiers vidéo (39 Mo) : Visiodroid n'en a pas besoin.
 a.binaries = [x for x in a.binaries if "opencv_videoio_ffmpeg" not in x[0]]
