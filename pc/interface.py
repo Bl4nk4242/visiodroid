@@ -37,6 +37,12 @@ except ImportError as erreur_import:
     sys.exit(1)
 
 LARGEUR_APERCU, HAUTEUR_APERCU = 384, 216
+
+if sys.platform == "win32":
+    from camera_windows import camera_installee
+else:
+    def camera_installee():
+        return False
 CHOIX_FPS = ["15", "24", "30", "60"]
 
 # Texte et couleur affichés pour chaque état du moteur
@@ -72,6 +78,7 @@ REGLAGES_PAR_DEFAUT = {
     "portrait": False,
     "webcam": True,
     "peripherique": "/dev/video10",
+    "camera_windows": "auto",  # Windows : "visiodroid", "obs", ou "auto" (Visiodroid si installée)
 }
 
 
@@ -152,6 +159,12 @@ class Application:
         self.portrait = tk.BooleanVar(value=r["portrait"])
         self.webcam = tk.BooleanVar(value=r["webcam"])
         self.peripherique = tk.StringVar(value=r["peripherique"])
+        # Windows : caméra Visiodroid (sans OBS) ou caméra d'OBS.
+        self.visiodroid_installee = camera_installee()
+        camera = r["camera_windows"]
+        if camera not in ("visiodroid", "obs") or (camera == "visiodroid" and not self.visiodroid_installee):
+            camera = "visiodroid" if self.visiodroid_installee else "obs"
+        self.camera_windows = tk.StringVar(value=camera)
 
         self._construire()
         self._maj_champs()
@@ -202,31 +215,45 @@ class Application:
         # Webcam virtuelle
         webcam = ttk.LabelFrame(cadre, text="Webcam virtuelle", padding=8)
         webcam.grid(row=1, column=0, sticky="ew", pady=(8, 0))
-        ttk.Label(webcam, text="Résolution :").grid(row=0, column=0, sticky="w")
+        ligne = 0
+        self.radio_visiodroid = self.radio_obs = None
+        if sys.platform == "win32":
+            # Quelle caméra : celle de Visiodroid (sans OBS) ou celle d'OBS.
+            choix = ttk.Frame(webcam)
+            choix.grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(0, 6))
+            ttk.Label(choix, text="Caméra :").grid(row=0, column=0, sticky="w")
+            texte = "Visiodroid (sans OBS)" if self.visiodroid_installee else "Visiodroid (non installée)"
+            self.radio_visiodroid = ttk.Radiobutton(choix, text=texte, variable=self.camera_windows,
+                                                    value="visiodroid", command=self._maj_champs)
+            self.radio_visiodroid.grid(row=0, column=1, padx=(8, 0))
+            self.radio_obs = ttk.Radiobutton(choix, text="OBS Virtual Camera", variable=self.camera_windows,
+                                             value="obs", command=self._maj_champs)
+            self.radio_obs.grid(row=0, column=2, padx=(12, 0))
+            ligne += 1
+        ttk.Label(webcam, text="Résolution :").grid(row=ligne, column=0, sticky="w")
         self.choix_resolution = ttk.Combobox(webcam, textvariable=self.resolution, width=7,
                                              values=list(RESOLUTIONS), state="readonly")
-        self.choix_resolution.grid(row=0, column=1, padx=(4, 16))
-        ttk.Label(webcam, text="Images/s :").grid(row=0, column=2, sticky="w")
+        self.choix_resolution.grid(row=ligne, column=1, padx=(4, 16))
+        ttk.Label(webcam, text="Images/s :").grid(row=ligne, column=2, sticky="w")
         self.choix_fps = ttk.Combobox(webcam, textvariable=self.fps, width=5,
                                       values=CHOIX_FPS, state="readonly")
-        self.choix_fps.grid(row=0, column=3, padx=(4, 0))
+        self.choix_fps.grid(row=ligne, column=3, padx=(4, 0))
         self.case_webcam = ttk.Checkbutton(webcam, text="Envoyer dans la webcam virtuelle", variable=self.webcam)
-        self.case_webcam.grid(row=1, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        self.case_webcam.grid(row=ligne + 1, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.case_miroir = ttk.Checkbutton(webcam, text="Effet miroir (gauche/droite)", variable=self.miroir)
-        self.case_miroir.grid(row=2, column=0, columnspan=4, sticky="w")
+        self.case_miroir.grid(row=ligne + 2, column=0, columnspan=4, sticky="w")
         self.case_portrait = ttk.Checkbutton(webcam, text="Format portrait (téléphone tenu à la verticale)",
                                              variable=self.portrait)
-        self.case_portrait.grid(row=3, column=0, columnspan=4, sticky="w")
-        ligne = 4
+        self.case_portrait.grid(row=ligne + 3, column=0, columnspan=4, sticky="w")
+        ligne += 4
         self.champ_peripherique = None
         if sys.platform != "win32":
             ttk.Label(webcam, text="Périphérique :").grid(row=ligne, column=0, sticky="w", pady=(6, 0))
             self.champ_peripherique = ttk.Entry(webcam, textvariable=self.peripherique, width=14)
             self.champ_peripherique.grid(row=ligne, column=1, columnspan=2, sticky="w", padx=(4, 0), pady=(6, 0))
             ligne += 1
-        ttk.Label(webcam, foreground=gris,
-                  text="Choisis la même résolution, les mêmes images/s et la même tenue que dans l'app.") \
-            .grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        self.aide_webcam = ttk.Label(webcam, foreground=gris)
+        self.aide_webcam.grid(row=ligne, column=0, columnspan=4, sticky="w", pady=(6, 0))
 
         # Boutons
         boutons = ttk.Frame(cadre)
@@ -348,6 +375,7 @@ class Application:
             portrait=self.portrait.get(),
             webcam=self.webcam.get(),
             peripherique=self.peripherique.get().strip() if self.champ_peripherique else "",
+            camera_windows=self.camera_windows.get() if sys.platform == "win32" else "auto",
         )
 
     def _reglages_a_enregistrer(self):
@@ -365,6 +393,7 @@ class Application:
             "portrait": self.portrait.get(),
             "webcam": self.webcam.get(),
             "peripherique": self.peripherique.get().strip(),
+            "camera_windows": self.camera_windows.get(),
         }
 
     # --- Mise à jour de l'affichage --------------------------------------
@@ -378,8 +407,25 @@ class Application:
         for widget in (self.radio_wifi, self.radio_usb, self.champ_port, self.case_webcam, self.case_miroir,
                        self.case_portrait):
             widget.configure(state=normal)
+        # Caméra Visiodroid : c'est l'application de visio qui choisit la taille et
+        # le rythme ; le téléphone tenu debout y apparaît entre deux bandes noires.
+        visiodroid = sys.platform == "win32" and self.camera_windows.get() == "visiodroid"
         for widget in (self.choix_resolution, self.choix_fps):
-            widget.configure(state=lecture)
+            widget.configure(state="disabled" if visiodroid else lecture)
+        if visiodroid:
+            self.case_portrait.configure(state="disabled")
+        if self.radio_visiodroid is not None:
+            self.radio_obs.configure(state=normal)
+            self.radio_visiodroid.configure(
+                state="normal" if self.visiodroid_installee and not en_marche else "disabled")
+        if visiodroid:
+            self.aide_webcam.configure(
+                text="La taille et les images/s sont choisies par l'application de visio.\n"
+                     "Dans celle-ci, choisis la caméra « Visiodroid (Caméra virtuelle Windows) ».")
+        else:
+            self.aide_webcam.configure(
+                text="Choisis la même résolution, les mêmes images/s et la même tenue\n"
+                     "que dans l'app.")
         if self.champ_peripherique is not None:
             self.champ_peripherique.configure(state=normal)
         wifi_modifiable = "disabled" if en_marche or self.mode.get() == "usb" else "normal"

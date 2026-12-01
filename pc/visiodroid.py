@@ -88,6 +88,13 @@ def lire_arguments():
         default="",
         help="Linux : périphérique v4l2loopback à utiliser, ex. /dev/video10 (par défaut : le premier trouvé)",
     )
+    analyseur.add_argument(
+        "--camera",
+        choices=("auto", "visiodroid", "obs"),
+        default="auto",
+        help="Windows : caméra Visiodroid (sans OBS) ou caméra d'OBS ; "
+             "auto = Visiodroid si elle est installée (par défaut)",
+    )
     return analyseur.parse_args()
 
 
@@ -102,6 +109,7 @@ def main():
         portrait=arguments.portrait,
         webcam=not arguments.sans_webcam,
         peripherique=arguments.peripherique,
+        camera_windows=arguments.camera,
     )
     moteur = Moteur(reglages, sur_message=lambda texte: print(texte, flush=True))
 
