@@ -4,6 +4,7 @@
 #pragma once
 
 #include "commun.h"
+#include "partage.h"
 
 #include <chrono>
 #include <condition_variable>
@@ -75,8 +76,11 @@ private:
     std::condition_variable_any signal_;  // réveille le fil (nouvelle demande, arrêt…)
     std::chrono::steady_clock::time_point dernierEnvoi_{};
     Format format_{};
-    std::vector<uint8_t> image_;  // BGRA
+    std::vector<uint8_t> image_;  // la mire, en BGRA
     uint64_t numero_ = 0;
+
+    // Les images du téléphone, déposées par le programme PC.
+    MemoirePartagee partage_;
 };
 
 // La caméra elle-même : une source « en direct » avec un seul flux.

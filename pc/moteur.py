@@ -56,6 +56,9 @@ class Reglages:
     portrait: bool = False      # webcam verticale (9:16), pour un téléphone tenu debout
     webcam: bool = True         # envoyer dans la webcam virtuelle
     peripherique: str = ""      # Linux : ex. /dev/video10 (vide = le premier trouvé)
+    # Windows : quelle webcam virtuelle ? "visiodroid" (la caméra Visiodroid,
+    # sans OBS), "obs" (celle d'OBS), ou "auto" (Visiodroid si installée, sinon OBS).
+    camera_windows: str = "auto"
 
     @property
     def usb(self):
@@ -129,14 +132,8 @@ class Moteur:
             adb = trouver_adb() if r.usb else None
             largeur, hauteur = r.taille_webcam()
             if r.webcam:
-                if sys.platform.startswith("linux") and not module_v4l2loopback_charge():
-                    self._message("La webcam virtuelle n'existe pas encore : création "
-                                  "(une fenêtre va demander ton mot de passe)...")
-                webcam = WebcamVirtuelle(largeur, hauteur, r.fps, r.peripherique or None)
+                webcam = self._ouvrir_webcam(largeur, hauteur)
                 sorties.append(webcam)
-                if webcam.module_charge:
-                    self._message("Webcam virtuelle « Visiodroid » créée.")
-                self._message(f"Webcam virtuelle prête : « {webcam.nom} » ({largeur}x{hauteur}, {r.fps} img/s).")
             sorties.extend(sorties_en_plus)
 
             attente = image_attente(largeur, hauteur, "En attente du telephone...")
@@ -157,7 +154,7 @@ class Moteur:
                 connecte = False
                 try:
                     self._changer_etat(ATTENTE)
-                    self._envoyer(sorties, attente)
+                    self._envoyer(sorties, attente, en_attente=True)
                     if r.usb:
                         relier_port(adb, port)
                     if ip is None:
@@ -206,6 +203,25 @@ class Moteur:
 
     # --- Détails ------------------------------------------------------------
 
+    def _ouvrir_webcam(self, largeur, hauteur):
+        """Prépare la webcam virtuelle choisie (lève ErreurSortie si elle est introuvable)."""
+        r = self.reglages
+        if sys.platform == "win32" and r.camera_windows != "obs":
+            from camera_windows import CameraVisiodroid, camera_installee
+            if r.camera_windows == "visiodroid" or camera_installee():
+                camera = CameraVisiodroid()
+                self._message(f"Webcam virtuelle prête : « {camera.nom} » (taille et images/s "
+                              "choisies par l'application de visio).")
+                return camera
+        if sys.platform.startswith("linux") and not module_v4l2loopback_charge():
+            self._message("La webcam virtuelle n'existe pas encore : création "
+                          "(une fenêtre va demander ton mot de passe)...")
+        webcam = WebcamVirtuelle(largeur, hauteur, r.fps, r.peripherique or None)
+        if webcam.module_charge:
+            self._message("Webcam virtuelle « Visiodroid » créée.")
+        self._message(f"Webcam virtuelle prête : « {webcam.nom} » ({largeur}x{hauteur}, {r.fps} img/s).")
+        return webcam
+
     def _trouver_telephone(self):
         """Cherche le téléphone sur le Wi-Fi ; renvoie (ip, port) ou lève ErreurConnexion."""
         telephones = chercher_telephones()
@@ -251,12 +267,18 @@ class Moteur:
         """Montre l'image d'attente avant le prochain essai (en restant réactif à l'arrêt)."""
         fin = time.monotonic() + PAUSE_AVANT_NOUVEL_ESSAI
         while time.monotonic() < fin and not self._arret_demande.is_set():
-            self._envoyer(sorties, attente)
+            self._envoyer(sorties, attente, en_attente=True)
             time.sleep(0.1)
 
-    def _envoyer(self, sorties, image):
-        """Envoie une image à toutes les sorties et garde de quoi faire l'aperçu."""
+    def _envoyer(self, sorties, image, en_attente=False):
+        """
+        Envoie une image à toutes les sorties et garde de quoi faire l'aperçu.
+        en_attente : c'est l'image « En attente du telephone » ; les sorties qui
+        ont leur propre image d'attente (la caméra Visiodroid et sa mire) ne la reçoivent pas.
+        """
         for sortie in sorties:
+            if en_attente and getattr(sortie, "mire_si_attente", False):
+                continue
             if not sortie.envoyer(image):
                 raise Arret()  # l'utilisateur a fermé la fenêtre d'aperçu
         maintenant = time.monotonic()

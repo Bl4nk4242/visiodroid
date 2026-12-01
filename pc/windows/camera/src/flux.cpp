@@ -26,6 +26,9 @@ HRESULT creerType(const Format& f, IMFMediaType** type) {
     VERIFIER(t->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive));
     VERIFIER(t->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE));
     VERIFIER(t->SetUINT32(MF_MT_FIXED_SIZE_SAMPLES, TRUE));
+    // Couleurs : formules BT.601, valeurs 16 à 235 (celles de la mire et d'OpenCV).
+    VERIFIER(t->SetUINT32(MF_MT_YUV_MATRIX, MFVideoTransferMatrix_BT601));
+    VERIFIER(t->SetUINT32(MF_MT_VIDEO_NOMINAL_RANGE, MFNominalRange_16_235));
     // Octets par ligne ; positif = l'image est rangée de haut en bas.
     const UINT32 pas = f.nv12 ? f.largeur : f.largeur * 4;
     VERIFIER(t->SetUINT32(MF_MT_DEFAULT_STRIDE, pas));
@@ -86,6 +89,10 @@ HRESULT FluxVideo::Demarrer(const PROPVARIANT* debut) {
         if (format_.imagesParSeconde == 0) format_.imagesParSeconde = 30;
         format_.nv12 = sousType == MFVideoFormat_NV12;
         image_.assign(static_cast<size_t>(format_.largeur) * format_.hauteur * 4, 0);
+
+        // Le programme PC saura à quelle taille préparer les images.
+        partage_.ouvrir();
+        partage_.annoncer(format_);
 
         etat_ = MF_STREAM_STATE_RUNNING;
         demandes_.clear();
@@ -165,20 +172,29 @@ void FluxVideo::boucleImages() {
     }
 }
 
-// Fabrique une image et l'envoie à l'application (appelé avec le verrou).
+// Fabrique une image et l'envoie à l'application (appelé avec le verrou) :
+// l'image du téléphone si le programme PC en dépose, sinon la mire.
 HRESULT FluxVideo::envoyerImage(IUnknown* jeton) {
     const UINT32 l = format_.largeur, h = format_.hauteur;
-    dessinerMire(image_.data(), l, h, numero_++);
-
     const DWORD taille = format_.nv12 ? l * h * 3 / 2 : l * h * 4;
     ComPtr<IMFMediaBuffer> tampon;
     VERIFIER(MFCreateMemoryBuffer(taille, &tampon));
     BYTE* donnees = nullptr;
     VERIFIER(tampon->Lock(&donnees, nullptr, nullptr));
-    if (format_.nv12)
-        bgraVersNv12(image_.data(), l, h, donnees);
-    else
-        bgraVersRgb32(image_.data(), l, h, donnees);
+
+    if (partage_.ouvrir()) {
+        partage_.annoncer(format_);  // redit à chaque image : simple, et ne coûte rien
+        partage_.compterLecture();
+    }
+    if (partage_.lireImage(format_, donnees)) {
+        numero_ = 0;  // la mire repartira du début
+    } else {
+        dessinerMire(image_.data(), l, h, numero_++);
+        if (format_.nv12)
+            bgraVersNv12(image_.data(), l, h, donnees);
+        else
+            bgraVersRgb32(image_.data(), l, h, donnees);
+    }
     tampon->Unlock();
     VERIFIER(tampon->SetCurrentLength(taille));
 

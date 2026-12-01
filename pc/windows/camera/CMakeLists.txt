@@ -25,6 +25,7 @@ add_library(VisiodroidCam SHARED
     src/source.cpp
     src/flux.cpp
     src/mire.cpp
+    src/partage.cpp
     src/VisiodroidCam.def)
 target_link_libraries(VisiodroidCam PRIVATE mfplat mfuuid propsys runtimeobject)
 
